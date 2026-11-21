@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Điều phối & Đặt xe Thời gian thực</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-sidebar: #0f172a;
+            --bg-card: #1e293b;
+            --bg-card-hover: #293548;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+            --accent-green: #10b981;
+            --accent-green-light: #34d399;
+            --accent-blue: #3b82f6;
+            --accent-orange: #f59e0b;
+            --accent-red: #ef4444;
+            --border-ui: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg-sidebar);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* SIDEBAR */
+        #sidebar {
+            width: 440px;
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-ui);
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 4px 0 25px rgba(0,0,0,0.4);
+        }
+
+        #sidebar::-webkit-scrollbar { width: 6px; }
+        #sidebar::-webkit-scrollbar-track { background: var(--bg-sidebar); }
+        #sidebar::-webkit-scrollbar-thumb { background: var(--border-ui); border-radius: 4px; }
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-ui);
+        }
+
+        .header h1 {
+            font-size: 17px;
+            font-weight: 800;
+            color: var(--accent-green-light);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .city-badge {
+            font-size: 11px;
+            font-weight: 700;
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            padding: 3px 8px;
+            border-radius: 6px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-ui);
+            border-radius: 12px;
+            padding: 14px;
+            font-size: 13px;
+        }
+
+        label {
+            font-weight: 700;
+            font-size: 11px;
+            color: var(--text-sub);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: block;
+            margin-bottom: 6px;
+        }
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0b1120;
+            border: 1px solid var(--border-ui);
+            border-radius: 8px;
+            color: var(--text-main);
+            font-size: 13px;
+            font-weight: 500;
+            outline: none;
+            transition: border 0.2s;
+        }
+
+        select:focus, input[type="text"]:focus {
+            border-color: var(--accent-green);
+        }
+
+        /* SEARCH BAR */
+        .search-box {
+            display: flex;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .btn-search {
+            padding: 10px 14px;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn-search:hover { background: #2563eb; }
+
+        /* LANDMARK CHIPS */
+        .landmarks-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 6px;
+            max-height: 110px;
+            overflow-y: auto;
+        }
+        .landmark-chip {
+            background: #0b1120;
+            border: 1px solid var(--border-ui);
+            border-radius: 20px;
+            padding: 4px 10px;
+            font-size: 11px;
+            color: #cbd5e1;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+        .landmark-chip:hover {
+            border-color: var(--accent-green);
+            color: var(--accent-green-light);
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        /* LOCATION SELECTED BOX */
+        .location-selected-card {
+            background: #0b1120;
+            border: 1px solid var(--border-ui);
+            border-radius: 8px;
+            padding: 10px;
+            margin-top: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 12px;
+        }
+        .loc-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .loc-icon { font-size: 14px; }
+        .loc-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* BUTTONS */
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: none;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+        }
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-1px);
+            background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+        }
+        .btn-primary:disabled {
+            background: #334155;
+            color: #64748b;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        .btn-secondary {
+            background: transparent;
+            border: 1px solid var(--border-ui);
+            color: var(--text-sub);
+            padding: 8px;
+            font-size: 12px;
+            margin-top: 6px;
+        }
+        .btn-secondary:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-main);
+        }
+
+        /* PRICING */
+        .price-box {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed var(--border-ui);
+        }
+        .price-val {
+            font-size: 20px;
+            font-weight: 800;
+            color: var(--accent-green-light);
+        }
+        .surge-badge {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--accent-orange);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+        }
+
+        /* CANDIDATES LIST */
+        .candidates-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 180px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .candidate-item {
+            background: #0b1120;
+            border: 1px solid var(--border-ui);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .candidate-item.winner {
+            border-color: var(--accent-green);
+            background: rgba(16, 185, 129, 0.12);
+        }
+        .candidate-score {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            color: var(--accent-green-light);
+        }
+
+        /* TELEMETRY TRACKER */
+        .tracking-box {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.9) 100%);
+            border: 1px solid var(--accent-green);
+            border-radius: 12px;
+            padding: 12px;
+        }
+        .progress-track {
+            width: 100%;
+            height: 8px;
+            background: #0b1120;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #10b981, #3b82f6);
+            width: 0%;
+            transition: width 0.8s ease;
+        }
+
+        /* LOG CONSOLE */
+        .log-box {
+            background: #090d16;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #94a3b8;
+            max-height: 130px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+        .log-entry { margin-bottom: 2px; }
+        .log-time { color: #64748b; }
+        .log-ok { color: #34d399; }
+        .log-warn { color: #fbbf24; }
+        .log-info { color: #60a5fa; }
+
+        /* MAP */
+        #map {
+            flex: 1;
+            height: 100%;
+            background: #e5e7eb;
+        }
+
+        /* POPUP CUSTOM STYLING */
+        .landmark-popup-card {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 12px;
+            color: #1e293b;
+            min-width: 180px;
+        }
+        .landmark-popup-card h4 {
+            margin: 0 0 4px 0;
+            font-size: 13px;
+            color: #0f172a;
+        }
+        .landmark-popup-card p {
+            margin: 0 0 8px 0;
+            color: #64748b;
+            font-size: 11px;
+        }
+        .popup-btns {
+            display: flex;
+            gap: 6px;
+        }
+        .popup-btn {
+            flex: 1;
+            padding: 6px 8px;
+            border-radius: 6px;
+            border: none;
+            font-weight: 700;
+            font-size: 11px;
+            cursor: pointer;
+            text-align: center;
+        }
+        .popup-btn-pickup {
+            background: #10b981;
+            color: white;
+        }
+        .popup-btn-dropoff {
+            background: #ef4444;
+            color: white;
+        }
+
+        /* DRIVER MARKER BADGE */
+        .driver-pin {
+            background: #0f172a;
+            border: 2px solid #10b981;
+            color: white;
+            padding: 3px 6px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+            white-space: nowrap;
+        }
+        .driver-pin.busy {
+            border-color: #ef4444;
+            opacity: 0.75;
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <!-- HEADER -->
+        <div class="header">
+            <h1>🚖 Smart Ride Dispatch</h1>
+            <span class="city-badge" id="currentCityBadge">TP. Thái Nguyên</span>
+        </div>
+
+        <!-- 1. CHỌN THÀNH PHỐ -->
+        <div class="card">
+            <label>Khu vực thành phố hoạt động</label>
+            <select id="citySelect" onchange="switchCity(this.value)">
+                <option value="thai_nguyen">📍 TP. Thái Nguyên (Mặc định)</option>
+                <option value="ha_noi">🏛️ Thủ đô Hà Nội (Hoàn Kiếm - Đống Đa)</option>
+                <option value="ho_chi_minh">🏙️ TP. Hồ Chí Minh (Quận 1 - Bến Thành)</option>
+            </select>
+        </div>
+
+        <!-- 2. TÌM KIẾM ĐỊA ĐIỂM HOẶC CHỌN ĐỊA ĐIỂM NỔI BẬT -->
+        <div class="card">
+            <label>🔍 Tìm kiếm hoặc Chọn Địa điểm nổi bật</label>
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Nhập tên địa điểm (VD: Bệnh viện, Đại học...)" onkeypress="if(event.key==='Enter') searchPlace()">
+                <button class="btn-search" onclick="searchPlace()">Tìm</button>
+            </div>
+            
+            <div style="margin-top:8px;font-size:11px;color:var(--text-sub);">Địa điểm phổ biến (Bấm để gán):</div>
+            <div class="landmarks-grid" id="landmarksContainer"></div>
+
+            <!-- HIỂN THỊ ĐIỂM ĐÓN & ĐIỂM ĐẾN ĐÃ CHỌN -->
+            <div class="location-selected-card">
+                <div class="loc-row">
+                    <span class="loc-icon">📍</span>
+                    <span class="loc-text" id="pickupLabel" style="color:var(--accent-green-light);">Chưa chọn điểm đón (Click bản đồ)</span>
+                </div>
+                <div class="loc-row">
+                    <span class="loc-icon">🏁</span>
+                    <span class="loc-text" id="dropoffLabel" style="color:#60a5fa;">Chưa chọn điểm đến (Click lần 2)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. LOẠI XE & TÍNH CƯỚC -->
+        <div class="card">
+            <label>Loại phương tiện</label>
+            <select id="vehicleType" onchange="onVehicleChange()">
+                <option value="4_seats">🚗 Xe 4 chỗ (Tiêu chuẩn)</option>
+                <option value="7_seats">🚐 Xe 7 chỗ (Rộng rãi)</option>
+                <option value="bike">🏍️ Xe máy (Nhanh gọn)</option>
+            </select>
+
+            <div class="price-box">
+                <div>
+                    <span style="font-size:12px;color:var(--text-sub);">Giá dự kiến:</span>
+                    <div id="fareNote" style="font-size:11px;color:#64748b;">(Chọn 2 điểm để tính cước)</div>
+                </div>
+                <div style="text-align:right;">
+                    <div class="price-val" id="fareDisplay">-- đ</div>
+                    <div id="surgeBadgeContainer"></div>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" id="btnBook" onclick="bookRide()" disabled>
+                🚀 ĐẶT XE & ĐIỀU PHỐI
+            </button>
+            <button class="btn btn-secondary" onclick="resetSystem()">
+                🔄 Đặt lại hệ thống & Đội xe
+            </button>
+        </div>
+
+        <!-- 4. THEO DÕI VỊ TRÍ XE THỜI GIAN THỰC (WEBSOCKET) -->
+        <div class="card tracking-box" id="trackingPanel" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <b style="color:var(--accent-green-light);">📡 TELEMETRY GPS THỜI GIAN THỰC</b>
+                <span id="tripCodeBadge" style="font-size:11px;color:var(--text-sub);font-family:monospace;"></span>
+            </div>
+            <div style="margin-top:6px;font-size:13px;" id="trackingDriverInfo"></div>
+            <div class="progress-track">
+                <div class="progress-fill" id="telemetryProgress"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-sub);">
+                <span id="telemetryStatus">Tài xế đang di chuyển...</span>
+                <span id="telemetryEta">ETA: --s</span>
+            </div>
+        </div>
+
+        <!-- 5. BẢNG XẾP HẠNG ỨNG VIÊN -->
+        <div class="card" id="candidatesCard" style="display:none;">
+            <label>Bảng Xếp Hạng Thuật Toán (Multi-Objective Scoring)</label>
+            <div class="candidates-list" id="candidatesContainer"></div>
+        </div>
+
+        <!-- 6. NHẬT KÝ ĐIỀU PHỐI -->
+        <div class="card">
+            <label>Nhật Ký Điều Phối (Real-Time Logs)</label>
+            <div class="log-box" id="logConsole">
+                <div class="log-entry"><span class="log-time">[08:00:00]</span> Sẵn sàng kết nối.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BẢN ĐỒ -->
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // CÁC LỚP BẢN ĐỒ TỐC ĐỘ CAO (GOOGLE MAPS TIẾNG VIỆT + OPENSTREETMAP)
+        const googleRoadmap = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            attribution: '&copy; Google Maps'
+        });
+
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        });
+
+        const googleSatellite = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            attribution: '&copy; Google Satellite'
+        });
+
+        // Khởi tạo bản đồ với Google Roadmap làm mặc định
+        const map = L.map('map', {
+            center: [21.5942, 105.8481],
+            zoom: 15,
+            layers: [googleRoadmap]
+        });
+
+        // Thêm bộ chuyển đổi lớp bản đồ ở góc phải
+        L.control.layers({
+            "🗺️ Google Maps (Tiếng Việt chi tiết)": googleRoadmap,
+            "🌐 OpenStreetMap Tiêu chuẩn": osmLayer,
+            "🛰️ Google Vệ tinh (Hybrid)": googleSatellite
+        }, null, { position: 'topright' }).addTo(map);
+
+        let pickupMarker = null;
+        let dropoffMarker = null;
+        let routePolyline = null;
+        let searchCircle = null;
+        let driverMarkers = {};
+        let landmarkMarkers = [];
+        let activeTripSocket = null;
+        let currentConfig = null;
+
+        let pickupName = "Điểm đón";
+        let dropoffName = "Điểm đến";
+
+        function log(msg, type = "info") {
+            const now = new Date().toTimeString().split(' ')[0];
+            const consoleDiv = document.getElementById('logConsole');
+            const cls = type === "ok" ? "log-ok" : type === "warn" ? "log-warn" : "log-info";
+            consoleDiv.innerHTML += `<div class="log-entry"><span class="log-time">[${now}]</span> <span class="${cls}">${msg}</span></div>`;
+            consoleDiv.scrollTop = consoleDiv.scrollHeight;
+        }
+
+        // TẢI CẤU HÌNH THÀNH PHỐ & ĐỊA ĐIỂM
+        async function loadConfig() {
+            try {
+                const res = await fetch('/api/config');
+                currentConfig = await res.json();
+                document.getElementById('currentCityBadge').innerText = currentConfig.city_name;
+                document.getElementById('citySelect').value = currentConfig.current_city;
+
+                map.setView([currentConfig.center.lat, currentConfig.center.lng], currentConfig.zoom);
+                renderLandmarks(currentConfig.landmarks);
+                await fetchDrivers();
+                log(`Đã tải bản đồ khu vực: ${currentConfig.city_name}`, "ok");
+            } catch (err) {
+                console.error("Lỗi tải cấu hình:", err);
+            }
+        }
+
+        // VẼ CÁC ĐỊA ĐIỂM NỔI BẬT LÊN BẢN ĐỒ VÀ SIDEBAR
+        function renderLandmarks(landmarks) {
+            // Xóa landmark marker cũ
+            landmarkMarkers.forEach(m => map.removeLayer(m));
+            landmarkMarkers = [];
+
+            const grid = document.getElementById('landmarksContainer');
+            grid.innerHTML = '';
+
+            landmarks.forEach(lm => {
+                // Tạo chip trên thanh sidebar
+                const chip = document.createElement('div');
+                chip.className = 'landmark-chip';
+                chip.innerHTML = `${lm.icon} ${lm.name}`;
+                chip.title = lm.desc;
+                chip.onclick = () => onSelectLandmark(lm);
+                grid.appendChild(chip);
+
+                // Tạo Marker địa điểm trên bản đồ với icon trực quan
+                const lmIcon = L.divIcon({
+                    className: 'landmark-icon',
+                    html: `<div style="background:white; border:2px solid #3b82f6; border-radius:50%; width:28px; height:28px; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 6px rgba(0,0,0,0.3); font-size:14px;">${lm.icon}</div>`,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+
+                const marker = L.marker([lm.lat, lm.lng], { icon: lmIcon }).addTo(map);
+                marker.bindPopup(`
+                    <div class="landmark-popup-card">
+                        <h4>${lm.icon} ${lm.name}</h4>
+                        <p>${lm.desc}</p>
+                        <div class="popup-btns">
+                            <button class="popup-btn popup-btn-pickup" onclick="setAsPickup(${lm.lat}, ${lm.lng}, '${lm.name}')">📍 Điểm đón</button>
+                            <button class="popup-btn popup-btn-dropoff" onclick="setAsDropoff(${lm.lat}, ${lm.lng}, '${lm.name}')">🏁 Điểm đến</button>
+                        </div>
+                    </div>
+                `);
+                landmarkMarkers.push(marker);
+            });
+        }
+
+        // CHUYỂN THÀNH PHỐ
+        async function switchCity(cityKey) {
+            log(`Đang chuyển khu vực sang [${cityKey}]...`);
+            const res = await fetch('/api/city', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ city_key: cityKey })
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('currentCityBadge').innerText = data.city_name;
+                map.flyTo([data.center.lat, data.center.lng], data.zoom, { duration: 1.2 });
+                renderLandmarks(data.landmarks);
+                resetSelection();
+                await fetchDrivers();
+                log(`Đã chuyển vùng thành công: ${data.city_name}`, "ok");
+            }
+        }
+
+        // TÌM KIẾM ĐỊA ĐIỂM
+        function searchPlace() {
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            if (!query) return;
+
+            // 1. Tìm trong landmarks hiện tại
+            const match = currentConfig.landmarks.find(l => l.name.toLowerCase().includes(query) || l.desc.toLowerCase().includes(query));
+            if (match) {
+                map.flyTo([match.lat, match.lng], 16);
+                log(`Tìm thấy: ${match.name}`, "ok");
+                return;
+            }
+
+            // 2. Nếu không có, tìm kiếm qua OpenStreetMap Geocoding API
+            log(`Đang tìm kiếm online: "${query}"...`);
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=vn&limit=1`)
+                .then(r => r.json())
+                .then(res => {
+                    if (res && res.length > 0) {
+                        const item = res[0];
+                        const lat = parseFloat(item.lat);
+                        const lng = parseFloat(item.lon);
+                        map.flyTo([lat, lng], 16);
+                        L.popup().setLatLng([lat, lng])
+                            .setContent(`
+                                <div class="landmark-popup-card">
+                                    <h4>📍 ${item.display_name.split(',')[0]}</h4>
+                                    <p>${item.display_name}</p>
+                                    <div class="popup-btns">
+                                        <button class="popup-btn popup-btn-pickup" onclick="setAsPickup(${lat}, ${lng}, '${item.display_name.split(',')[0]}')">📍 Điểm đón</button>
+                                        <button class="popup-btn popup-btn-dropoff" onclick="setAsDropoff(${lat}, ${lng}, '${item.display_name.split(',')[0]}')">🏁 Điểm đến</button>
+                                    </div>
+                                </div>
+                            `).openOn(map);
+                        log(`Đã định vị: ${item.display_name.split(',')[0]}`, "ok");
+                    } else {
+                        log(`Không tìm thấy địa điểm: "${query}"`, "warn");
+                    }
+                })
+                .catch(() => log(`Lỗi tìm kiếm địa chỉ.`, "warn"));
+        }
+
+        function onSelectLandmark(lm) {
+            map.flyTo([lm.lat, lm.lng], 16);
+            if (!pickupMarker) {
+                setAsPickup(lm.lat, lm.lng, lm.name);
+            } else if (!dropoffMarker) {
+                setAsDropoff(lm.lat, lm.lng, lm.name);
+            } else {
+                setAsPickup(lm.lat, lm.lng, lm.name);
+            }
+        }
+
+        function setAsPickup(lat, lng, name) {
+            pickupName = name;
+            document.getElementById('pickupLabel').innerText = `Đón: ${name}`;
+            if (pickupMarker) map.removeLayer(pickupMarker);
+            if (searchCircle) map.removeLayer(searchCircle);
+
+            pickupMarker = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    html: '<div style="font-size:26px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5))">📍</div>',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 28]
+                })
+            }).addTo(map).bindPopup(`<b>📍 Điểm đón:</b> ${name}`).openPopup();
+
+            searchCircle = L.circle([lat, lng], {
+                radius: 4500,
+                color: '#10b981',
+                fillColor: '#10b981',
+                fillOpacity: 0.08,
+                weight: 1,
+                dashArray: '4, 8'
+            }).addTo(map);
+
+            map.closePopup();
+            log(`Điểm đón: ${name}`);
+            checkReadyToQuote();
+        }
+
+        function setAsDropoff(lat, lng, name) {
+            dropoffName = name;
+            document.getElementById('dropoffLabel').innerText = `Đến: ${name}`;
+            if (dropoffMarker) map.removeLayer(dropoffMarker);
+            if (routePolyline) map.removeLayer(routePolyline);
+
+            dropoffMarker = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    html: '<div style="font-size:26px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5))">🏁</div>',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 28]
+                })
+            }).addTo(map).bindPopup(`<b>🏁 Điểm đến:</b> ${name}`).openPopup();
+
+            if (pickupMarker) {
+                routePolyline = L.polyline([pickupMarker.getLatLng(), [lat, lng]], {
+                    color: '#3b82f6',
+                    weight: 4,
+                    dashArray: '6, 8',
+                    opacity: 0.8
+                }).addTo(map);
+            }
+
+            map.closePopup();
+            log(`Điểm đến: ${name}`);
+            checkReadyToQuote();
+        }
+
+        function checkReadyToQuote() {
+            if (pickupMarker && dropoffMarker) {
+                document.getElementById('btnBook').disabled = false;
+                updatePriceQuote();
+            }
+        }
+
+        function resetSelection() {
+            if (pickupMarker) map.removeLayer(pickupMarker);
+            if (dropoffMarker) map.removeLayer(dropoffMarker);
+            if (routePolyline) map.removeLayer(routePolyline);
+            if (searchCircle) map.removeLayer(searchCircle);
+            pickupMarker = null; dropoffMarker = null; routePolyline = null; searchCircle = null;
+
+            document.getElementById('pickupLabel').innerText = "Chưa chọn điểm đón (Click bản đồ)";
+            document.getElementById('dropoffLabel').innerText = "Chưa chọn điểm đến (Click lần 2)";
+            document.getElementById('btnBook').disabled = true;
+            document.getElementById('fareDisplay').innerText = "-- đ";
+            document.getElementById('surgeBadgeContainer').innerHTML = "";
+            document.getElementById('fareNote').innerText = "(Chọn 2 điểm để tính cước)";
+        }
+
+        // CLICK TRỰC TIẾP LÊN BẢN ĐỒ ĐỂ CHỌN TỌA ĐỘ
+        map.on('click', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            const coordStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+            if (!pickupMarker) {
+                setAsPickup(lat, lng, `Tọa độ (${coordStr})`);
+            } else if (!dropoffMarker) {
+                setAsDropoff(lat, lng, `Tọa độ (${coordStr})`);
+            } else {
+                resetSelection();
+                setAsPickup(lat, lng, `Tọa độ (${coordStr})`);
+            }
+        });
+
+        // TẢI DANH SÁCH VỊ TRÍ TÀI XẾ
+        async function fetchDrivers() {
+            try {
+                const res = await fetch('/api/drivers');
+                const drivers = await res.json();
+
+                Object.values(driverMarkers).forEach(m => map.removeLayer(m));
+                driverMarkers = {};
+
+                drivers.forEach(d => {
+                    const iconEmoji = d.vehicle_type === 'bike' ? '🏍️' : d.vehicle_type === '7_seats' ? '🚐' : '🚗';
+                    const isAvail = d.is_available;
+
+                    const customIcon = L.divIcon({
+                        className: 'driver-icon-div',
+                        html: `<div class="driver-pin ${isAvail ? '' : 'busy'}">
+                                  <span>${iconEmoji}</span>
+                                  <span>${d.name.split(' ').pop()}</span>
+                                  <span>⭐${d.rating}</span>
+                               </div>`,
+                        iconSize: [88, 24],
+                        iconAnchor: [44, 12]
+                    });
+
+                    const marker = L.marker([d.location.lat, d.location.lng], { icon: customIcon }).addTo(map);
+                    marker.bindPopup(`
+                        <b>${d.name}</b> (${d.id})<br>
+                        Loại xe: <b>${d.vehicle_type}</b><br>
+                        Đánh giá: ⭐${d.rating} | Nhận cuốc: ${(d.acceptance_rate * 100).toFixed(0)}%<br>
+                        Thời gian chờ: ${d.idle_minutes} phút<br>
+                        Trạng thái: <b>${isAvail ? '🟢 Sẵn sàng' : '🔴 Đang bận'}</b>
+                    `);
+                    driverMarkers[d.id] = marker;
+                });
+            } catch (err) {
+                console.error("Lỗi tải tài xế:", err);
+            }
+        }
+
+        // TÍNH TOÁN GIÁ CƯỚC
+        async function updatePriceQuote() {
+            if (!pickupMarker || !dropoffMarker) return;
+            const p = pickupMarker.getLatLng();
+            const d = dropoffMarker.getLatLng();
+            const vType = document.getElementById('vehicleType').value;
+
+            try {
+                const res = await fetch('/api/quote', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        pickup_lat: p.lat, pickup_lng: p.lng,
+                        dropoff_lat: d.lat, dropoff_lng: d.lng,
+                        vehicle_type: vType
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const pr = data.pricing;
+                    document.getElementById('fareDisplay').innerText = `${pr.final_fare.toLocaleString()} đ`;
+                    document.getElementById('fareNote').innerText = `${pr.distance_km} km | ${data.available_drivers} xe rảnh`;
+
+                    const badgeDiv = document.getElementById('surgeBadgeContainer');
+                    if (pr.surge_multiplier > 1.0) {
+                        badgeDiv.innerHTML = `<span class="surge-badge">Cao điểm x${pr.surge_multiplier}</span>`;
+                        log(`Áp dụng Surge Pricing x${pr.surge_multiplier}: ${pr.surge_reason}`, "warn");
+                    } else {
+                        badgeDiv.innerHTML = "";
+                    }
+                }
+            } catch (err) {
+                console.error("Lỗi tính giá:", err);
+            }
+        }
+
+        function onVehicleChange() {
+            if (pickupMarker && dropoffMarker) updatePriceQuote();
+        }
+
+        // ĐẶT XE VÀ KÍCH HOẠT ĐIỀU PHỐI THÔNG MINH
+        async function bookRide() {
+            if (!pickupMarker || !dropoffMarker) return;
+            const p = pickupMarker.getLatLng();
+            const d = dropoffMarker.getLatLng();
+            const vType = document.getElementById('vehicleType').value;
+
+            document.getElementById('btnBook').disabled = true;
+            log(`[DISPATCH] Đang quét tài xế [${vType}] trong bán kính 4.5km...`);
+
+            try {
+                const res = await fetch('/api/book', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        pickup_lat: p.lat, pickup_lng: p.lng,
+                        dropoff_lat: d.lat, dropoff_lng: d.lng,
+                        vehicle_type: vType,
+                        pickup_name: pickupName,
+                        dropoff_name: dropoffName
+                    })
+                });
+                const data = await res.json();
+
+                if (!data.success) {
+                    log(`❌ ${data.message}`, "warn");
+                    alert(data.message);
+                    document.getElementById('btnBook').disabled = false;
+                    return;
+                }
+
+                // Render danh sách ứng viên
+                renderCandidates(data.all_candidates, data.matched_driver.driver.id);
+
+                const drv = data.matched_driver.driver;
+                log(`✅ [LOCK SUCCESS] Đã chốt tài xế ${drv.name} (Điểm: ${data.matched_driver.total_score})`, "ok");
+                log(`-> Cự ly đón: ${data.matched_driver.distance_km} km (ETA: ${data.matched_driver.eta_minutes} phút)`);
+
+                startLiveTracking(data.trip_id, data.matched_driver);
+                await fetchDrivers();
+
+            } catch (err) {
+                log(`Lỗi gọi API: ${err.message}`, "warn");
+                document.getElementById('btnBook').disabled = false;
+            }
+        }
+
+        function renderCandidates(candidates, winnerId) {
+            const container = document.getElementById('candidatesContainer');
+            const card = document.getElementById('candidatesCard');
+            card.style.display = 'block';
+            container.innerHTML = '';
+
+            candidates.forEach((c, idx) => {
+                const isWinner = c.driver.id === winnerId;
+                const item = document.createElement('div');
+                item.className = `candidate-item ${isWinner ? 'winner' : ''}`;
+                item.innerHTML = `
+                    <div>
+                        <b>#${idx + 1} ${c.driver.name}</b> ${isWinner ? '⭐ (CHỐT)' : ''}<br>
+                        <span style="color:var(--text-sub);font-size:11px;">
+                            Cách: ${c.distance_km}km (ETA: ${c.eta_minutes}p) | ⭐${c.driver.rating} | Chờ: ${c.driver.idle_minutes}p
+                        </span>
+                    </div>
+                    <div class="candidate-score">${(c.total_score * 100).toFixed(1)} pts</div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // WEBSOCKET THEO DÕI VỊ TRÍ XE DI CHUYỂN THỜI GIAN THỰC
+        function startLiveTracking(tripId, matchedCandidate) {
+            const panel = document.getElementById('trackingPanel');
+            panel.style.display = 'block';
+            document.getElementById('tripCodeBadge').innerText = tripId;
+            document.getElementById('trackingDriverInfo').innerHTML = `
+                Tài xế: <b>${matchedCandidate.driver.name}</b> (⭐${matchedCandidate.driver.rating})<br>
+                Điểm đón: <b>${pickupName}</b>
+            `;
+
+            if (activeTripSocket) activeTripSocket.close();
+
+            const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${wsProtocol}//${window.location.host}/ws/tracking/${tripId}`;
+            activeTripSocket = new WebSocket(wsUrl);
+
+            activeTripSocket.onmessage = function(event) {
+                const telemetry = JSON.parse(event.data);
+                if (telemetry.error) return;
+
+                document.getElementById('telemetryProgress').style.width = `${telemetry.progress_percent}%`;
+                document.getElementById('telemetryEta').innerText = `ETA: ${telemetry.eta_seconds}s`;
+
+                const marker = driverMarkers[telemetry.driver_id];
+                if (marker) {
+                    marker.setLatLng([telemetry.lat, telemetry.lng]);
+                }
+
+                if (telemetry.status === "ARRIVED") {
+                    document.getElementById('telemetryStatus').innerHTML = "<b style='color:#34d399;'>🎉 TÀI XẾ ĐÃ ĐẾN NƠI!</b>";
+                    log(`🎉 [ARRIVED] Tài xế ${telemetry.driver_name} đã đến điểm đón!`, "ok");
+                    document.getElementById('btnBook').disabled = false;
+                } else {
+                    document.getElementById('telemetryStatus').innerText = `Đang di chuyển tới điểm đón (${telemetry.progress_percent}%)...`;
+                }
+            };
+        }
+
+        async function resetSystem() {
+            if (activeTripSocket) activeTripSocket.close();
+            await fetch('/api/reset', { method: 'POST' });
+
+            document.getElementById('trackingPanel').style.display = 'none';
+            document.getElementById('candidatesCard').style.display = 'none';
+            resetSelection();
+            log("Đã làm mới trạng thái hệ thống và đội xe.", "ok");
+            await fetchDrivers();
+        }
+
+        // Khởi động
+        loadConfig();
+    </script>
+</body>
+</html>
