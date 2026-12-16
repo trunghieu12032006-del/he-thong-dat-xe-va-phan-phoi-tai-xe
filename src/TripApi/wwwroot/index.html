@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Đề tài 17 - Hệ thống Đặt chuyến xe & Phân phối tài xế (.NET + RabbitMQ + SignalR)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --green: #10b981;
+            --blue: #3b82f6;
+            --amber: #f59e0b;
+            --red: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 24px;
+            line-height: 1.5;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        h1 { font-size: 20px; color: #34d399; }
+        .pill {
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            background: #334155;
+        }
+        .pill.connected { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .pill.disconnected { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 18px;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px;
+        }
+        .card h2 { font-size: 15px; margin-bottom: 12px; color: #93c5fd; }
+        label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0b1120;
+            color: var(--text);
+            font-size: 14px;
+        }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+        button {
+            padding: 10px 14px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-primary { background: var(--green); color: #052e16; flex: 1; }
+        .btn-blue { background: var(--blue); color: white; }
+        .btn-amber { background: var(--amber); color: #1c1917; }
+        .btn-red { background: var(--red); color: white; }
+        .btn-ghost { background: #334155; color: var(--text); }
+        .log {
+            background: #090d16;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            height: 250px;
+            overflow-y: auto;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+        }
+        .log-item { padding: 6px 0; border-bottom: 1px dashed #1e293b; }
+        .status-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            background: rgba(59, 130, 246, 0.2);
+            color: #93c5fd;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1>Passenger Client - Đặt chuyến & Theo dõi Realtime (SignalR)</h1>
+            <small style="color: var(--muted);">Trip API: http://localhost:5001 | Notification Hub: http://localhost:5002/hubs/trips</small>
+        </div>
+        <div id="signalrStatus" class="pill disconnected">SignalR: Chưa kết nối</div>
+    </header>
+
+    <div class="grid">
+        <div class="card">
+            <h2>1. Đặt chuyến xe mới (POST /trips)</h2>
+            <label>Mã hành khách (passengerId)</label>
+            <input id="passengerId" value="user-01" />
+
+            <label>Điểm đón (pickupLocation)</label>
+            <input id="pickupLocation" value="Đại học Bách Khoa Hà Nội" />
+
+            <label>Điểm đến (dropoffLocation)</label>
+            <input id="dropoffLocation" value="Hồ Hoàn Kiếm, Hà Nội" />
+
+            <div class="btn-row">
+                <button class="btn-primary" onclick="createTrip()">Đặt chuyến xe</button>
+                <button class="btn-ghost" onclick="reconnectSignalR()">Kết nối lại SignalR</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>2. Chuyến xe hiện tại & Điều khiển trạng thái (PATCH)</h2>
+            <div id="currentTripBox" style="font-size: 13px; color: var(--muted);">
+                Chưa có chuyến xe nào được chọn. Hãy tạo chuyến mới hoặc chọn từ lịch sử.
+            </div>
+            <div class="btn-row">
+                <button class="btn-blue" onclick="updateStatus('InProgress')">Bắt đầu (InProgress)</button>
+                <button class="btn-primary" onclick="updateStatus('Completed')">Hoàn thành (Completed)</button>
+                <button class="btn-red" onclick="updateStatus('Cancelled')">Hủy (Cancelled)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>3. Thông báo Realtime từ SignalR (/hubs/trips)</h2>
+            <div id="notificationLog" class="log"></div>
+        </div>
+    </div>
+
+    <div class="grid" style="margin-top: 18px;">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2>4. Tài xế khả dụng (GET /drivers/available)</h2>
+                <button class="btn-ghost" onclick="loadDrivers()">Làm mới</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tài xế</th>
+                        <th>Biển số</th>
+                        <th>Loại xe</th>
+                    </tr>
+                </thead>
+                <tbody id="driversBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2>5. Lịch sử chuyến của hành khách (GET /users/{id}/trips)</h2>
+                <button class="btn-ghost" onclick="loadHistory()">Tải lịch sử</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Mã chuyến</th>
+                        <th>Tài xế</th>
+                        <th>Tuyến đường</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const TRIP_API_BASE = window.location.origin.startsWith('http') ? window.location.origin : 'http://localhost:5001';
+    const NOTIFICATION_HUB_URL = 'http://localhost:5002/hubs/trips';
+
+    let currentTripId = null;
+    let hubConnection = null;
+
+    function appendLog(message, highlight = false) {
+        const box = document.getElementById('notificationLog');
+        const time = new Date().toLocaleTimeString('vi-VN');
+        const color = highlight ? '#34d399' : '#cbd5e1';
+        box.innerHTML = `<div class="log-item" style="color:${color}">[${time}] ${message}</div>` + box.innerHTML;
+    }
+
+    async function reconnectSignalR() {
+        const passengerId = document.getElementById('passengerId').value.trim();
+        const badge = document.getElementById('signalrStatus');
+
+        if (hubConnection) {
+            try { await hubConnection.stop(); } catch {}
+        }
+
+        hubConnection = new signalR.HubConnectionBuilder()
+            .withUrl(NOTIFICATION_HUB_URL)
+            .withAutomaticReconnect()
+            .build();
+
+        hubConnection.on('TripStatusChanged', async (evt) => {
+            appendLog(
+                `[SignalR] Chuyến <b>${evt.tripId}</b>: ${evt.oldStatus} -> <span class="status-badge">${evt.newStatus}</span>` +
+                (evt.driverName ? ` | Tài xế: <b>${evt.driverName}</b> (${evt.driverId})` : '') +
+                `<br/><small>${evt.message}</small>`,
+                true
+            );
+
+            if (evt.tripId === currentTripId) {
+                await refreshCurrentTrip();
+            }
+            await loadDrivers();
+            await loadHistory();
+        });
+
+        hubConnection.onreconnected(async () => {
+            badge.textContent = `SignalR: Đã kết nối (${passengerId})`;
+            badge.className = 'pill connected';
+            await hubConnection.invoke('JoinPassengerGroup', passengerId);
+        });
+
+        hubConnection.onclose(() => {
+            badge.textContent = 'SignalR: Mất kết nối';
+            badge.className = 'pill disconnected';
+        });
+
+        try {
+            await hubConnection.start();
+            await hubConnection.invoke('JoinPassengerGroup', passengerId);
+            badge.textContent = `SignalR: Đã kết nối (${passengerId})`;
+            badge.className = 'pill connected';
+            appendLog(`Đã kết nối SignalR và tham gia nhóm hành khách "${passengerId}".`);
+        } catch (err) {
+            badge.textContent = 'SignalR: Lỗi kết nối';
+            badge.className = 'pill disconnected';
+            appendLog(`Không thể kết nối Notification Service (${NOTIFICATION_HUB_URL}): ${err.message}`);
+        }
+    }
+
+    async function createTrip() {
+        const passengerId = document.getElementById('passengerId').value.trim();
+        const pickupLocation = document.getElementById('pickupLocation').value.trim();
+        const dropoffLocation = document.getElementById('dropoffLocation').value.trim();
+
+        const res = await fetch(`${TRIP_API_BASE}/trips`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ passengerId, pickupLocation, dropoffLocation })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+            appendLog(`Lỗi tạo chuyến: ${JSON.stringify(data)}`);
+            return;
+        }
+
+        currentTripId = data.id;
+        renderCurrentTrip(data);
+        appendLog(`Đã tạo chuyến ${data.id} (Status: ${data.status}). Đang chờ MatchingWorker ghép tài xế...`);
+
+        if (hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
+            await hubConnection.invoke('JoinTripGroup', currentTripId);
+        }
+
+        await loadHistory();
+    }
+
+    async function refreshCurrentTrip() {
+        if (!currentTripId) return;
+        const res = await fetch(`${TRIP_API_BASE}/trips/${currentTripId}`);
+        if (res.ok) {
+            const data = await res.json();
+            renderCurrentTrip(data);
+        }
+    }
+
+    function renderCurrentTrip(t) {
+        document.getElementById('currentTripBox').innerHTML = `
+            <div><b>Trip ID:</b> ${t.id}</div>
+            <div><b>Hành khách:</b> ${t.passengerId}</div>
+            <div><b>Điểm đón:</b> ${t.pickupLocation}</div>
+            <div><b>Điểm đến:</b> ${t.dropoffLocation}</div>
+            <div><b>Tài xế:</b> ${t.driverId ? `${t.driverName} (${t.driverId} - ${t.vehiclePlate})` : '<i>Đang tìm tài xế...</i>'}</div>
+            <div><b>Trạng thái:</b> <span class="status-badge">${t.status}</span></div>
+        `;
+    }
+
+    async function updateStatus(status) {
+        if (!currentTripId) {
+            alert('Hãy tạo hoặc chọn một chuyến xe trước.');
+            return;
+        }
+
+        const res = await fetch(`${TRIP_API_BASE}/trips/${currentTripId}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+            appendLog(`Không thể cập nhật trạng thái: ${data.message || JSON.stringify(data)}`);
+            return;
+        }
+
+        renderCurrentTrip(data);
+        await loadDrivers();
+        await loadHistory();
+    }
+
+    async function loadDrivers() {
+        const res = await fetch(`${TRIP_API_BASE}/drivers/available`);
+        const drivers = await res.json();
+        document.getElementById('driversBody').innerHTML = drivers.map(d => `
+            <tr>
+                <td>${d.id}</td>
+                <td>${d.fullName}</td>
+                <td>${d.vehiclePlate}</td>
+                <td>${d.vehicleType}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" style="color:var(--muted)">Không có tài xế rảnh</td></tr>';
+    }
+
+    async function loadHistory() {
+        const passengerId = document.getElementById('passengerId').value.trim();
+        const res = await fetch(`${TRIP_API_BASE}/users/${encodeURIComponent(passengerId)}/trips`);
+        const trips = await res.json();
+        document.getElementById('historyBody').innerHTML = trips.map(t => `
+            <tr style="cursor:pointer" onclick='selectTrip(${JSON.stringify(t)})'>
+                <td>${t.id.slice(0, 8)}...</td>
+                <td>${t.driverId || '-'}</td>
+                <td>${t.pickupLocation} -> ${t.dropoffLocation}</td>
+                <td><span class="status-badge">${t.status}</span></td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" style="color:var(--muted)">Chưa có chuyến xe</td></tr>';
+    }
+
+    function selectTrip(t) {
+        currentTripId = t.id;
+        renderCurrentTrip(t);
+    }
+
+    (async function init() {
+        await reconnectSignalR();
+        await loadDrivers();
+        await loadHistory();
+    })();
+</script>
+</body>
+</html>

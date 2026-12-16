@@ -1,61 +1,127 @@
-# HỆ THỐNG ĐẶT CHUYẾN XE & ĐIỀU PHỐI TÀI XẾ THỜI GIAN THỰC
-(Real-Time Ride-Hailing & Smart Dispatching Engine)
+# Đề tài 17: Hệ thống Đặt chuyến xe và Phân phối tài xế (.NET + RabbitMQ + SignalR)
 
-Dự án mô phỏng hoàn chỉnh kiến trúc hệ thống gọi xe công nghệ (tương tự **Grab / Uber / Be**), kết hợp giữa:
-- **Thuật toán điều phối thông minh (Smart Dispatch Engine)** đa tiêu chí (ETA, Rating, Idle Time, Acceptance Rate).
-- **Khóa phân tán (Redis Distributed Lock)** chống Race Condition / xung đột nhận trùng cuốc.
-- **Tính giá động (Surge Pricing)** tự động nhận diện mất cân đối Cung - Cầu.
-- **Truyền tải vị trí GPS thời gian thực (Real-time Telemetry Tracking)** qua **WebSocket**.
-- **Giao diện Web trực quan (Leaflet Map UI)** cho phép click chọn điểm đón, điểm đến, theo dõi tài xế chạy thực tế trên bản đồ.
-
----
-
-## 📁 Cấu trúc Thư mục
+Hệ thống phân tán đặt chuyến xe và phân phối tài xế theo thời gian thực, tuân thủ kiến trúc hướng sự kiện:
 
 ```text
-├── dispatch_engine.py    # Thuật toán cốt lõi: Lọc ứng viên, tính điểm, Redis Distributed Lock
-├── main.py               # FastAPI Backend: Dynamic Pricing, WebSocket GPS Streaming, REST API
-├── index.html            # Frontend Dashboard: Bản đồ Leaflet, điều khiển đặt xe & theo dõi xe chạy
-├── test_concurrency.py   # Kịch bản stress test: 5 luồng đặt xe cùng mili-giây nhắm vào cùng 1 tài xế
-└── README.md             # Hướng dẫn chi tiết
+Passenger Client -> Trip API -> RabbitMQ -> Matching Worker -> Database (SQLite)
+       ^                                         |
+       | SignalR (/hubs/trips)                   | Event (TripStatusChanged)
+       +------- Notification Service <-----------+
 ```
 
 ---
 
-## 🚀 Hướng dẫn Cài đặt & Chạy Hệ thống
+## 📁 Cấu trúc thư mục
 
-### 1. Yêu cầu môi trường
-- Python 3.9+
-- Các thư viện cần thiết:
-  ```bash
-  pip install fastapi uvicorn websockets pydantic
-  ```
-
-### 2. Khởi chạy Ứng dụng Web
-Chạy lệnh sau tại thư mục dự án:
-```bash
-python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```text
+├── docker-compose.yml                # Khởi chạy RabbitMQ (rabbitmq:3-management, cổng 5672 & 15672)
+├── RideHailingSystem.slnx            # Solution .NET 9
+├── README.md                         # Hướng dẫn cài đặt, chạy và kiểm thử
+└── src/
+    ├── Shared.Contracts/             # Contracts, Entities, Enums, Events, DTOs, RabbitMQ Retry Helper
+    ├── TripApi/                      # ASP.NET Core Web API (cổng 5001) + Passenger Client (wwwroot/index.html)
+    ├── MatchingWorker/               # Background Worker lắng nghe RabbitMQ & ghép tài xế khả dụng
+    └── NotificationService/          # ASP.NET Core SignalR Hub (/hubs/trips, cổng 5002)
 ```
-Sau đó mở trình duyệt và truy cập: **`http://127.0.0.1:8000`**
-
-### 3. Trải nghiệm trên Giao diện Web
-1. **Click lần 1** lên bản đồ để chọn **Điểm đón khách (📍 Pickup)**. Hệ thống sẽ tự động vẽ vòng tròn bán kính quét tài xế (4.0 km).
-2. **Click lần 2** lên bản đồ để chọn **Điểm đến (🏁 Dropoff)**. Tuyến đường và giá cước dự kiến sẽ lập tức hiển thị.
-3. Chọn loại xe (`🚗 4 chỗ`, `🚐 7 chỗ`, `🏍️ Xe máy`).
-4. Bấm **"🚀 ĐẶT XE & ĐIỀU PHỐI"**:
-   - Hệ thống quét các tài xế trong bán kính, lọc tài xế hủy chuyến cao.
-   - Chấm điểm đa trọng số:
-     $$S = 0.50 \cdot f_{\text{ETA}} + 0.20 \cdot f_{\text{Rating}} + 0.15 \cdot f_{\text{Idle}} + 0.15 \cdot f_{\text{Acc}}$$
-   - Xin khóa phân tán (Redis Lock) và chốt tài xế Top 1.
-   - Kết nối **WebSocket** tự động mô phỏng tài xế di chuyển GPS từng giây tới điểm đón khách.
-5. Bấm **"🔄 Khôi phục đội xe (Reset)"** để trả trạng thái tất cả tài xế về sẵn sàng.
 
 ---
 
-## 🧪 Chạy Kiểm thử Thuật toán & Chống Xung đột (Concurrency Test)
+## 🛠️ Yêu cầu môi trường
 
-Để chạy kiểm thử độc lập thuật toán điều phối và chứng minh cơ chế khóa phân tán ngăn chặn 100% việc nhận trùng cuốc khi có 5 khách cùng đặt 1 lúc:
+- **.NET SDK 9.0+** (`dotnet --version`)
+- **Docker Desktop** (`docker --version`)
 
-```bash
-python test_concurrency.py
+---
+
+## 🚀 Hướng dẫn khởi chạy hệ thống (Windows PowerShell)
+
+### Bước 1: Khởi chạy RabbitMQ bằng Docker
+
+Mở PowerShell tại thư mục gốc dự án và chạy:
+
+```powershell
+docker compose up -d
+```
+
+Kiểm tra container đang chạy:
+```powershell
+docker ps
+```
+- Cổng AMQP: `localhost:5672`
+- Giao diện quản lý RabbitMQ Management: **[http://localhost:15672](http://localhost:15672)** (Tài khoản/Mật khẩu: `guest` / `guest`)
+
+---
+
+### Bước 2: Chạy các Service .NET (Mở 3 cửa sổ PowerShell riêng biệt)
+
+**Terminal 1 – Chạy Notification Service (SignalR Hub - cổng `5002`):**
+```powershell
+dotnet run --project src/NotificationService --launch-profile http
+```
+
+**Terminal 2 – Chạy Matching Worker (Xử lý ghép tài xế từ RabbitMQ):**
+```powershell
+dotnet run --project src/MatchingWorker
+```
+
+**Terminal 3 – Chạy Trip API & Passenger Client (cổng `5001`):**
+```powershell
+dotnet run --project src/TripApi --launch-profile http
+```
+
+> **Lưu ý:** Cả `TripApi` và `MatchingWorker` đều cấu hình chuỗi kết nối trong `appsettings.json` (`ConnectionStrings:DefaultConnection`) và hỗ trợ ghi đè bằng biến môi trường `ConnectionStrings__DefaultConnection`. Khi khởi chạy, hệ thống tự động seed sẵn **5 tài xế khả dụng** (`DR-001` đến `DR-005`).
+
+---
+
+### Bước 3: Mở Passenger Client để kiểm thử Realtime
+
+Mở trình duyệt và truy cập:
+- **[http://localhost:5001](http://localhost:5001)**
+
+Tại giao diện này bạn có thể:
+1. Kiểm tra trạng thái kết nối **SignalR** ở góc phải trên (`SignalR: Đã kết nối`).
+2. Nhấn **Đặt chuyến xe** $\to$ quan sát thông báo realtime từ `NotificationService` báo trạng thái chuyển từ `Requested` $\to$ `Matched` kèm tên và biển số tài xế.
+3. Thử chuyển trạng thái chuyến sang `InProgress`, `Completed` hoặc `Cancelled`.
+4. Xem danh sách tài xế khả dụng và lịch sử chuyến đi của hành khách.
+
+---
+
+## 🧪 Lệnh kiểm thử API bằng Windows PowerShell
+
+### 1. Xem danh sách tài xế khả dụng (`GET /drivers/available`)
+```powershell
+Invoke-RestMethod -Uri "http://localhost:5001/drivers/available" -Method Get | Format-Table
+```
+
+### 2. Tạo yêu cầu chuyến xe mới (`POST /trips`)
+```powershell
+$body = @{
+    passengerId     = "user-01"
+    pickupLocation  = "Đại học Bách Khoa Hà Nội"
+    dropoffLocation = "Hồ Hoàn Kiếm, Hà Nội"
+} | ConvertTo-Json
+
+$trip = Invoke-RestMethod -Uri "http://localhost:5001/trips" -Method Post -ContentType "application/json; charset=utf-8" -Body $body
+$trip | Format-List
+```
+
+### 3. Xem chi tiết chuyến xe sau khi MatchingWorker ghép tài xế (`GET /trips/{id}`)
+```powershell
+Start-Sleep -Seconds 2
+Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)" -Method Get | Format-List
+```
+
+### 4. Cập nhật trạng thái chuyến xe (`PATCH /trips/{id}/status`)
+Chuyển trạng thái hợp lệ: `Matched` $\to$ `InProgress` $\to$ `Completed` (hoặc `Cancelled`).
+```powershell
+$statusBody = @{ status = "InProgress" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)/status" -Method Patch -ContentType "application/json" -Body $statusBody | Format-List
+
+$completeBody = @{ status = "Completed" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)/status" -Method Patch -ContentType "application/json" -Body $completeBody | Format-List
+```
+
+### 5. Tra cứu lịch sử chuyến xe của hành khách (`GET /users/{userId}/trips`)
+```powershell
+Invoke-RestMethod -Uri "http://localhost:5001/users/user-01/trips" -Method Get | Format-Table
 ```

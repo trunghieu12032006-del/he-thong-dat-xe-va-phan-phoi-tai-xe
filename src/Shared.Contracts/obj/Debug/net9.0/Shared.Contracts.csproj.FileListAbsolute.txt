@@ -1,0 +1,13 @@
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\bin\Debug\net9.0\Shared.Contracts.deps.json
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\bin\Debug\net9.0\Shared.Contracts.dll
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\bin\Debug\net9.0\Shared.Contracts.pdb
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.csproj.AssemblyReference.cache
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.AssemblyInfoInputs.cache
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.AssemblyInfo.cs
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.csproj.CoreCompileInputs.cache
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.sourcelink.json
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.dll
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\refint\Shared.Contracts.dll
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\Shared.Contracts.pdb
+C:\Users\FPT SHOP\OneDrive\Dokumen\hệ thống đặt chuyến xe và phân phối tài xế\src\Shared.Contracts\obj\Debug\net9.0\ref\Shared.Contracts.dll
