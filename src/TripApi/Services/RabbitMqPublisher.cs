@@ -15,17 +15,32 @@ public interface IRabbitMqPublisher
 
 public sealed class RabbitMqPublisher : IRabbitMqPublisher, IDisposable
 {
-    private readonly IConnection _connection;
-    private readonly IModel _channel;
+    private readonly RabbitMqSettings _settings;
     private readonly ILogger<RabbitMqPublisher> _logger;
     private readonly object _publishLock = new();
+    private IConnection? _connection;
+    private IModel? _channel;
 
     public RabbitMqPublisher(IOptions<RabbitMqSettings> settings, ILogger<RabbitMqPublisher> logger)
     {
+        _settings = settings.Value;
         _logger = logger;
-        _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(settings.Value, logger);
+    }
+
+    private IModel EnsureChannel()
+    {
+        if (_connection is { IsOpen: true } && _channel is { IsOpen: true })
+        {
+            return _channel;
+        }
+
+        _channel?.Dispose();
+        _connection?.Dispose();
+
+        _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(_settings, _logger);
         _channel = _connection.CreateModel();
         RabbitMqConnectionHelper.EnsureTopology(_channel);
+        return _channel;
     }
 
     public void PublishTripMatchRequested(TripMatchRequestedEvent evt)
@@ -51,11 +66,12 @@ public sealed class RabbitMqPublisher : IRabbitMqPublisher, IDisposable
 
         lock (_publishLock)
         {
-            var properties = _channel.CreateBasicProperties();
+            var channel = EnsureChannel();
+            var properties = channel.CreateBasicProperties();
             properties.Persistent = true;
             properties.ContentType = "application/json";
 
-            _channel.BasicPublish(
+            channel.BasicPublish(
                 exchange: RabbitMqConstants.ExchangeName,
                 routingKey: routingKey,
                 basicProperties: properties,
@@ -65,7 +81,7 @@ public sealed class RabbitMqPublisher : IRabbitMqPublisher, IDisposable
 
     public void Dispose()
     {
-        _channel.Dispose();
-        _connection.Dispose();
+        _channel?.Dispose();
+        _connection?.Dispose();
     }
 }

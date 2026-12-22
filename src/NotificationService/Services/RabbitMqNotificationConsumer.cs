@@ -30,26 +30,43 @@ public sealed class RabbitMqNotificationConsumer : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(_rabbitSettings, _logger, stoppingToken);
-        _channel = _connection.CreateModel();
-        RabbitMqConnectionHelper.EnsureTopology(_channel);
-
-        var consumer = new EventingBasicConsumer(_channel);
-        consumer.Received += (_, ea) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
-            HandleNotificationAsync(ea, stoppingToken).GetAwaiter().GetResult();
-        };
+            try
+            {
+                _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(_rabbitSettings, _logger, stoppingToken);
+                _channel = _connection.CreateModel();
+                RabbitMqConnectionHelper.EnsureTopology(_channel);
 
-        _channel.BasicConsume(
-            queue: RabbitMqConstants.TripStatusChangedQueue,
-            autoAck: false,
-            consumer: consumer);
+                var consumer = new EventingBasicConsumer(_channel);
+                consumer.Received += (_, ea) =>
+                {
+                    HandleNotificationAsync(ea, stoppingToken).GetAwaiter().GetResult();
+                };
 
-        _logger.LogInformation(
-            "NotificationService đang lắng nghe sự kiện từ hàng đợi '{Queue}'...",
-            RabbitMqConstants.TripStatusChangedQueue);
+                _channel.BasicConsume(
+                    queue: RabbitMqConstants.TripStatusChangedQueue,
+                    autoAck: false,
+                    consumer: consumer);
 
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+                _logger.LogInformation(
+                    "NotificationService đang lắng nghe sự kiện từ hàng đợi '{Queue}'...",
+                    RabbitMqConstants.TripStatusChangedQueue);
+
+                await Task.Delay(Timeout.Infinite, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Mất kết nối RabbitMQ trong NotificationService. Thử kết nối lại sau 5 giây...");
+                _channel?.Dispose();
+                _connection?.Dispose();
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
     }
 
     private async Task HandleNotificationAsync(BasicDeliverEventArgs ea, CancellationToken cancellationToken)

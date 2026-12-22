@@ -31,29 +31,46 @@ public sealed class Worker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(_rabbitSettings, _logger, stoppingToken);
-        _channel = _connection.CreateModel();
-        RabbitMqConnectionHelper.EnsureTopology(_channel);
-
-        // Xử lý tuần tự từng yêu cầu để đảm bảo không gán trùng tài xế
-        _channel.BasicQos(prefetchSize: 0, prefetchCount: 1, global: false);
-
-        var consumer = new EventingBasicConsumer(_channel);
-        consumer.Received += (_, ea) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
-            HandleMessageAsync(ea, stoppingToken).GetAwaiter().GetResult();
-        };
+            try
+            {
+                _connection = RabbitMqConnectionHelper.CreateConnectionWithRetry(_rabbitSettings, _logger, stoppingToken);
+                _channel = _connection.CreateModel();
+                RabbitMqConnectionHelper.EnsureTopology(_channel);
 
-        _channel.BasicConsume(
-            queue: RabbitMqConstants.TripMatchRequestedQueue,
-            autoAck: false,
-            consumer: consumer);
+                // Xử lý tuần tự từng yêu cầu để đảm bảo không gán trùng tài xế
+                _channel.BasicQos(prefetchSize: 0, prefetchCount: 1, global: false);
 
-        _logger.LogInformation(
-            "MatchingWorker đang lắng nghe hàng đợi '{Queue}'...",
-            RabbitMqConstants.TripMatchRequestedQueue);
+                var consumer = new EventingBasicConsumer(_channel);
+                consumer.Received += (_, ea) =>
+                {
+                    HandleMessageAsync(ea, stoppingToken).GetAwaiter().GetResult();
+                };
 
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+                _channel.BasicConsume(
+                    queue: RabbitMqConstants.TripMatchRequestedQueue,
+                    autoAck: false,
+                    consumer: consumer);
+
+                _logger.LogInformation(
+                    "MatchingWorker đang lắng nghe hàng đợi '{Queue}'...",
+                    RabbitMqConstants.TripMatchRequestedQueue);
+
+                await Task.Delay(Timeout.Infinite, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Mất kết nối RabbitMQ trong MatchingWorker. Thử kết nối lại sau 5 giây...");
+                _channel?.Dispose();
+                _connection?.Dispose();
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
     }
 
     private async Task HandleMessageAsync(BasicDeliverEventArgs ea, CancellationToken cancellationToken)
