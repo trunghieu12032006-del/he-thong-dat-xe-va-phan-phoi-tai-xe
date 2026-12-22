@@ -35,6 +35,15 @@ Passenger Client -> Trip API -> RabbitMQ -> Matching Worker -> Database (SQLite)
 
 ## 🚀 Hướng dẫn khởi chạy hệ thống (Windows PowerShell)
 
+### Cách 1: Chạy tự động 1 lệnh (Khuyên dùng)
+Mở PowerShell tại thư mục gốc dự án và chạy:
+```powershell
+.\start-all.ps1
+```
+Script sẽ tự động kiểm tra/mở **Docker Desktop**, khởi chạy **RabbitMQ**, build solution, mở 3 cửa sổ cho `NotificationService`, `MatchingWorker`, `TripApi` và mở trình duyệt tại `http://localhost:5001`.
+
+### Cách 2: Chạy thủ công từng bước
+
 ### Bước 1: Khởi chạy RabbitMQ bằng Docker
 
 Mở PowerShell tại thư mục gốc dự án và chạy:
