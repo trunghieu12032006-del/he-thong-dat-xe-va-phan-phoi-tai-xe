@@ -115,7 +115,7 @@ def generate_city_drivers(city_key: str):
     types_pool = ["4_seats", "4_seats", "4_seats", "7_seats", "7_seats", "bike", "bike", "bike", "bike"]
     drivers = []
 
-    # Cố định seed nhỏ theo city_key để kết quả lặp lại ổn định
+    
     random.seed(42 + len(city_key))
 
     for i in range(1, 13):
@@ -146,13 +146,10 @@ def generate_city_drivers(city_key: str):
 
     driver_pool = drivers
 
-# Khởi tạo đội xe ban đầu
+
 generate_city_drivers(current_city_key)
 
 
-# ============================================================================
-# 2. DYNAMIC PRICING ENGINE (SURGE PRICING)
-# ============================================================================
 
 def calculate_fare(distance_km: float, vehicle_type: str, available_count: int) -> dict:
     base_fares = {"bike": 12000, "4_seats": 25000, "7_seats": 32000}

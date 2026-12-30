@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Shared.Contracts.Entities;
 using Shared.Contracts.Enums;
 using Shared.Contracts.Events;
 using Shared.Contracts.Messaging;
@@ -31,6 +32,7 @@ public sealed class Worker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.Yield();
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -108,15 +110,20 @@ public sealed class Worker : BackgroundService
 
             if (trip.Status != TripStatus.Requested)
             {
-                _logger.LogInformation("Chuyến {TripId} đang ở trạng thái {Status}, bỏ qua ghép tài xế.", trip.Id, trip.Status);
+                _logger.LogInformation("Chuyến {TripId} đang ở trạng thái {Status}, bỏ qua ghép tài xế (tránh xử lý trùng).", trip.Id, trip.Status);
                 await transaction.RollbackAsync(cancellationToken);
                 _channel?.BasicAck(ea.DeliveryTag, multiple: false);
                 return;
             }
 
+            // Tránh gán tài xế đang bận ở bất kỳ chuyến Matched/InProgress nào khác
+            var busyDriverIds = db.Trips
+                .Where(t => t.DriverId != null && (t.Status == TripStatus.Matched || t.Status == TripStatus.InProgress))
+                .Select(t => t.DriverId!);
+
             // Quy tắc: Chọn tài xế khả dụng lâu nhất chưa nhận chuyến (LastAssignedAt nhỏ nhất)
             var driver = await db.Drivers
-                .Where(d => d.IsAvailable)
+                .Where(d => d.IsAvailable && !busyDriverIds.Contains(d.Id))
                 .OrderBy(d => d.LastAssignedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -124,17 +131,40 @@ public sealed class Worker : BackgroundService
             {
                 _logger.LogWarning("Hiện không có tài xế nào khả dụng cho chuyến {TripId}.", trip.Id);
                 await transaction.RollbackAsync(cancellationToken);
+
+                var noDriverEvent = new TripStatusChangedEvent
+                {
+                    TripId = trip.Id,
+                    PassengerId = trip.PassengerId,
+                    OldStatus = trip.Status.ToString(),
+                    NewStatus = trip.Status.ToString(),
+                    UpdatedAt = DateTime.UtcNow,
+                    NoDriverAvailable = true,
+                    Message = $"Hiện không có tài xế khả dụng cho chuyến xe {trip.Id}. Chuyến xe vẫn đang ở trạng thái chờ."
+                };
+
+                PublishStatusChanged(noDriverEvent);
                 _channel?.BasicAck(ea.DeliveryTag, multiple: false);
                 return;
             }
 
+            var now = DateTime.UtcNow;
             var oldStatus = trip.Status;
             driver.IsAvailable = false;
-            driver.LastAssignedAt = DateTime.UtcNow;
+            driver.LastAssignedAt = now;
 
             trip.DriverId = driver.Id;
             trip.Status = TripStatus.Matched;
-            trip.UpdatedAt = DateTime.UtcNow;
+            trip.UpdatedAt = now;
+
+            db.TripEvents.Add(new TripEvent
+            {
+                Id = Guid.NewGuid(),
+                TripId = trip.Id,
+                OldStatus = oldStatus.ToString(),
+                NewStatus = TripStatus.Matched.ToString(),
+                CreatedAt = now
+            });
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -149,9 +179,10 @@ public sealed class Worker : BackgroundService
                 PassengerId = trip.PassengerId,
                 DriverId = driver.Id,
                 DriverName = driver.FullName,
+                VehiclePlate = driver.VehiclePlate,
                 OldStatus = oldStatus.ToString(),
                 NewStatus = TripStatus.Matched.ToString(),
-                UpdatedAt = trip.UpdatedAt.Value,
+                UpdatedAt = now,
                 Message = $"Đã tìm thấy tài xế {driver.FullName} ({driver.VehiclePlate}) cho chuyến xe {trip.Id}."
             };
 

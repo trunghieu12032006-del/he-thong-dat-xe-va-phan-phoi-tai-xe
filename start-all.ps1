@@ -7,11 +7,12 @@ Write-Host " KHOI CHAY HE THONG DAT CHUYEN XE & PHAN PHOI TAI XE " -ForegroundCo
 Write-Host "=====================================================" -ForegroundColor Cyan
 
 # 1. Kiem tra va khoi dong Docker Desktop neu chua chay
-$dockerReady = $false
-try {
-    docker info *> $null
-    if ($LASTEXITCODE -eq 0) { $dockerReady = $true }
-} catch { }
+function Test-DockerReady {
+    cmd /c "docker info >nul 2>&1"
+    return ($LASTEXITCODE -eq 0)
+}
+
+$dockerReady = Test-DockerReady
 
 if (-not $dockerReady) {
     $dockerExe = "C:\Program Files\Docker\Docker\Docker Desktop.exe"
@@ -28,13 +29,10 @@ if (-not $dockerReady) {
     while ($waited -lt $maxWait) {
         Start-Sleep -Seconds 3
         $waited += 3
-        try {
-            docker info *> $null
-            if ($LASTEXITCODE -eq 0) {
-                $dockerReady = $true
-                break
-            }
-        } catch { }
+        if (Test-DockerReady) {
+            $dockerReady = $true
+            break
+        }
         Write-Host "      Dang cho Docker Engine san sang ($waited/$maxWait s)..." -ForegroundColor DarkGray
     }
 
@@ -47,8 +45,12 @@ Write-Host "[1/4] Docker Engine da san sang." -ForegroundColor Green
 
 # 2. Khoi chay RabbitMQ qua docker compose
 Write-Host "[2/4] Dang khoi chay RabbitMQ (rabbitmq:3-management)..." -ForegroundColor Yellow
+$prevPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 docker compose up -d
-if ($LASTEXITCODE -ne 0) {
+$composeExit = $LASTEXITCODE
+$ErrorActionPreference = $prevPref
+if ($composeExit -ne 0) {
     Write-Host "[LOI] docker compose up -d that bai." -ForegroundColor Red
     exit 1
 }

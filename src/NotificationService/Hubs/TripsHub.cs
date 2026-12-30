@@ -24,4 +24,10 @@ public class TripsHub : Hub
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
         _logger.LogInformation("Client {ConnectionId} đã tham gia nhóm {Group}", Context.ConnectionId, groupName);
     }
+
+    public async Task JoinDashboardGroup()
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, "dashboard");
+        _logger.LogInformation("Client {ConnectionId} đã tham gia nhóm dashboard", Context.ConnectionId);
+    }
 }

@@ -1,4 +1,4 @@
-# Đề tài 17: Hệ thống Đặt chuyến xe và Phân phối tài xế (.NET + RabbitMQ + SignalR)
+# Đề tài 17: Hệ thống Đặt chuyến xe và Phân phối tài xế (.NET 9 + RabbitMQ + SignalR)
 
 Hệ thống phân tán đặt chuyến xe và phân phối tài xế theo thời gian thực, tuân thủ kiến trúc hướng sự kiện:
 
@@ -16,10 +16,11 @@ Passenger Client -> Trip API -> RabbitMQ -> Matching Worker -> Database (SQLite)
 ```text
 ├── docker-compose.yml                # Khởi chạy RabbitMQ (rabbitmq:3-management, cổng 5672 & 15672)
 ├── RideHailingSystem.slnx            # Solution .NET 9
+├── start-all.ps1                     # Script khởi chạy nhanh toàn bộ hệ thống trên Windows
 ├── README.md                         # Hướng dẫn cài đặt, chạy và kiểm thử
 └── src/
-    ├── Shared.Contracts/             # Contracts, Entities, Enums, Events, DTOs, RabbitMQ Retry Helper
-    ├── TripApi/                      # ASP.NET Core Web API (cổng 5001) + Passenger Client (wwwroot/index.html)
+    ├── Shared.Contracts/             # Entities (User, Driver, Trip, TripEvent), DTOs, Enums, Events, RabbitMQ Helper
+    ├── TripApi/                      # ASP.NET Core Web API (cổng 5001) + Giao diện Web 7 màn hình (wwwroot/index.html)
     ├── MatchingWorker/               # Background Worker lắng nghe RabbitMQ & ghép tài xế khả dụng
     └── NotificationService/          # ASP.NET Core SignalR Hub (/hubs/trips, cổng 5002)
 ```
@@ -33,10 +34,21 @@ Passenger Client -> Trip API -> RabbitMQ -> Matching Worker -> Database (SQLite)
 
 ---
 
+## ⚙️ Cấu hình biến môi trường
+
+Các service đọc cấu hình từ `appsettings.json` và hỗ trợ ghi đè bằng biến môi trường (không hardcode mật khẩu production):
+
+- `ConnectionStrings__DefaultConnection`: Chuỗi kết nối SQLite (mặc định `Data Source=ridehailing.db`)
+- `RabbitMQ__HostName`: Host RabbitMQ (mặc định `localhost`)
+- `RabbitMQ__Port`: Cổng AMQP (mặc định `5672`)
+- `RabbitMQ__UserName`: Tài khoản RabbitMQ
+- `RabbitMQ__Password`: Mật khẩu RabbitMQ
+
+---
+
 ## 🚀 Hướng dẫn khởi chạy hệ thống (Windows PowerShell)
 
 ### Cách 1: Chạy tự động 1 lệnh (Khuyên dùng)
-Mở PowerShell tại thư mục gốc dự án và chạy:
 ```powershell
 .\start-all.ps1
 ```
@@ -44,93 +56,58 @@ Script sẽ tự động kiểm tra/mở **Docker Desktop**, khởi chạy **Rab
 
 ### Cách 2: Chạy thủ công từng bước
 
-### Bước 1: Khởi chạy RabbitMQ bằng Docker
-
-Mở PowerShell tại thư mục gốc dự án và chạy:
-
+1. **Khởi chạy RabbitMQ bằng Docker:**
 ```powershell
 docker compose up -d
 ```
+- AMQP: `localhost:5672` | RabbitMQ Management UI: `http://localhost:15672`
 
-Kiểm tra container đang chạy:
+2. **Chạy 3 service .NET ở 3 cửa sổ PowerShell:**
 ```powershell
-docker ps
-```
-- Cổng AMQP: `localhost:5672`
-- Giao diện quản lý RabbitMQ Management: **[http://localhost:15672](http://localhost:15672)** (Tài khoản/Mật khẩu: `guest` / `guest`)
-
----
-
-### Bước 2: Chạy các Service .NET (Mở 3 cửa sổ PowerShell riêng biệt)
-
-**Terminal 1 – Chạy Notification Service (SignalR Hub - cổng `5002`):**
-```powershell
+# Terminal 1 – Notification Service (SignalR Hub - cổng 5002)
 dotnet run --project src/NotificationService --launch-profile http
-```
 
-**Terminal 2 – Chạy Matching Worker (Xử lý ghép tài xế từ RabbitMQ):**
-```powershell
+# Terminal 2 – Matching Worker
 dotnet run --project src/MatchingWorker
-```
 
-**Terminal 3 – Chạy Trip API & Passenger Client (cổng `5001`):**
-```powershell
+# Terminal 3 – Trip API & Web UI (cổng 5001)
 dotnet run --project src/TripApi --launch-profile http
 ```
 
-> **Lưu ý:** Cả `TripApi` và `MatchingWorker` đều cấu hình chuỗi kết nối trong `appsettings.json` (`ConnectionStrings:DefaultConnection`) và hỗ trợ ghi đè bằng biến môi trường `ConnectionStrings__DefaultConnection`. Khi khởi chạy, hệ thống tự động seed sẵn **5 tài xế khả dụng** (`DR-001` đến `DR-005`).
+3. **Truy cập giao diện Web tại `http://localhost:5001`:**
+Giao diện gồm 7 màn hình: **Tổng quan**, **Đặt chuyến xe**, **Danh sách chuyến xe**, **Chi tiết chuyến xe** (kèm timeline `TripEvents`), **Quản lý hành khách**, **Quản lý tài xế**, và **Lịch sử chuyến xe**, cập nhật realtime qua **SignalR**.
 
 ---
 
-### Bước 3: Mở Passenger Client để kiểm thử Realtime
+## 📡 Danh sách API chính (`http://localhost:5001`)
 
-Mở trình duyệt và truy cập:
-- **[http://localhost:5001](http://localhost:5001)**
+### Chuyến xe (`/trips`)
+- `POST /trips`: Tạo yêu cầu chuyến xe (`Requested`), ghi `TripEvents`, đẩy vào RabbitMQ & phát sự kiện SignalR.
+- `GET /trips`: Lấy danh sách chuyến xe (hỗ trợ `?status=...&passengerId=...`).
+- `GET /trips/{id}`: Xem chi tiết chuyến xe kèm thông tin hành khách, tài xế và `events`.
+- `GET /trips/{id}/events`: Lấy lịch sử chuyển trạng thái (`TripEvents`).
+- `GET /users/{userId}/trips`: Lấy lịch sử chuyến xe của hành khách.
+- `PATCH /trips/{id}/status`: Cập nhật trạng thái (`Matched`, `InProgress`, `Completed`, `Cancelled`), giải phóng tài xế khi kết thúc và phát sự kiện SignalR.
 
-Tại giao diện này bạn có thể:
-1. Kiểm tra trạng thái kết nối **SignalR** ở góc phải trên (`SignalR: Đã kết nối`).
-2. Nhấn **Đặt chuyến xe** $\to$ quan sát thông báo realtime từ `NotificationService` báo trạng thái chuyển từ `Requested` $\to$ `Matched` kèm tên và biển số tài xế.
-3. Thử chuyển trạng thái chuyến sang `InProgress`, `Completed` hoặc `Cancelled`.
-4. Xem danh sách tài xế khả dụng và lịch sử chuyến đi của hành khách.
+### Hành khách (`/users`)
+- `GET /users`: Danh sách hành khách kèm tổng số chuyến.
+- `GET /users/{id}`: Chi tiết hành khách.
+- `POST /users`: Thêm hành khách mới.
+- `PUT /users/{id}`: Cập nhật thông tin hành khách.
+
+### Tài xế (`/drivers`)
+- `GET /drivers/available`: Danh sách tài xế đang khả dụng.
+- `GET /drivers`: Toàn bộ tài xế kèm `activeTripId` nếu đang chạy chuyến.
+- `GET /drivers/{id}`: Chi tiết tài xế.
+- `POST /drivers`: Thêm tài xế mới.
+- `PUT /drivers/{id}`: Cập nhật thông tin tài xế.
+- `PATCH /drivers/{id}/availability`: Bật/tắt trạng thái khả dụng của tài xế.
 
 ---
 
-## 🧪 Lệnh kiểm thử API bằng Windows PowerShell
+## 🗄️ Cấu trúc Database (`ridehailing.db`)
 
-### 1. Xem danh sách tài xế khả dụng (`GET /drivers/available`)
-```powershell
-Invoke-RestMethod -Uri "http://localhost:5001/drivers/available" -Method Get | Format-Table
-```
-
-### 2. Tạo yêu cầu chuyến xe mới (`POST /trips`)
-```powershell
-$body = @{
-    passengerId     = "user-01"
-    pickupLocation  = "Đại học Bách Khoa Hà Nội"
-    dropoffLocation = "Hồ Hoàn Kiếm, Hà Nội"
-} | ConvertTo-Json
-
-$trip = Invoke-RestMethod -Uri "http://localhost:5001/trips" -Method Post -ContentType "application/json; charset=utf-8" -Body $body
-$trip | Format-List
-```
-
-### 3. Xem chi tiết chuyến xe sau khi MatchingWorker ghép tài xế (`GET /trips/{id}`)
-```powershell
-Start-Sleep -Seconds 2
-Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)" -Method Get | Format-List
-```
-
-### 4. Cập nhật trạng thái chuyến xe (`PATCH /trips/{id}/status`)
-Chuyển trạng thái hợp lệ: `Matched` $\to$ `InProgress` $\to$ `Completed` (hoặc `Cancelled`).
-```powershell
-$statusBody = @{ status = "InProgress" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)/status" -Method Patch -ContentType "application/json" -Body $statusBody | Format-List
-
-$completeBody = @{ status = "Completed" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:5001/trips/$($trip.id)/status" -Method Patch -ContentType "application/json" -Body $completeBody | Format-List
-```
-
-### 5. Tra cứu lịch sử chuyến xe của hành khách (`GET /users/{userId}/trips`)
-```powershell
-Invoke-RestMethod -Uri "http://localhost:5001/users/user-01/trips" -Method Get | Format-Table
-```
+- **Users**: `Id` (PK), `FullName`, `Phone`, `Email`, `CreatedAt`
+- **Drivers**: `Id` (PK), `FullName`, `Phone`, `VehiclePlate`, `VehicleType`, `IsAvailable`, `LastAssignedAt`, `CreatedAt`
+- **Trips**: `Id` (PK), `PassengerId` (FK → `Users.Id`), `DriverId` (FK → `Drivers.Id`), `PickupLocation`, `DropoffLocation`, `Status`, `CreatedAt`, `UpdatedAt`
+- **TripEvents**: `Id` (PK), `TripId` (FK → `Trips.Id`), `OldStatus`, `NewStatus`, `CreatedAt`

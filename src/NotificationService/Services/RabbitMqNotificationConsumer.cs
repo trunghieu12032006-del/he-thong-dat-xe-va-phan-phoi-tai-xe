@@ -30,6 +30,7 @@ public sealed class RabbitMqNotificationConsumer : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.Yield();
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -94,6 +95,11 @@ public sealed class RabbitMqNotificationConsumer : BackgroundService
             // Gửi realtime đến client đang theo dõi trực tiếp tripId
             await _hubContext.Clients
                 .Group($"trip:{evt.TripId}")
+                .SendAsync("TripStatusChanged", evt, cancellationToken);
+
+            // Gửi realtime đến màn hình tổng quan / điều phối
+            await _hubContext.Clients
+                .Group("dashboard")
                 .SendAsync("TripStatusChanged", evt, cancellationToken);
 
             _channel?.BasicAck(ea.DeliveryTag, multiple: false);

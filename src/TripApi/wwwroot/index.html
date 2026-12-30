@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Đề tài 17 - Hệ thống Đặt chuyến xe & Phân phối tài xế (.NET + RabbitMQ + SignalR)</title>
+    <title>Đề tài 17 - Hệ thống Đặt chuyến xe &amp; Phân phối tài xế</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
     <style>
         :root {
             --bg: #0f172a;
             --card: #1e293b;
+            --card-alt: #0b1120;
             --border: #334155;
             --text: #f8fafc;
             --muted: #94a3b8;
@@ -16,27 +17,30 @@
             --blue: #3b82f6;
             --amber: #f59e0b;
             --red: #ef4444;
+            --purple: #a855f7;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
             background: var(--bg);
             color: var(--text);
-            padding: 24px;
+            padding: 18px;
             line-height: 1.5;
         }
-        .container { max-width: 1200px; margin: 0 auto; }
+        .container { max-width: 1320px; margin: 0 auto; }
         header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
-            padding-bottom: 16px;
+            margin-bottom: 16px;
+            padding-bottom: 14px;
             border-bottom: 1px solid var(--border);
             flex-wrap: wrap;
             gap: 12px;
         }
         h1 { font-size: 20px; color: #34d399; }
+        .sub { font-size: 12px; color: var(--muted); }
+        .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .pill {
             padding: 6px 12px;
             border-radius: 999px;
@@ -46,9 +50,50 @@
         }
         .pill.connected { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
         .pill.disconnected { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+        nav.tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+        .tab-btn {
+            background: var(--card);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { color: var(--text); border-color: #475569; }
+        .tab-btn.active {
+            background: rgba(16, 185, 129, 0.18);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.5);
+        }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .kpi {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .kpi-label { font-size: 12px; color: var(--muted); }
+        .kpi-value { font-size: 28px; font-weight: 800; margin-top: 4px; }
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
             gap: 18px;
         }
         .card {
@@ -56,21 +101,30 @@
             border: 1px solid var(--border);
             border-radius: 12px;
             padding: 18px;
+            margin-bottom: 18px;
         }
-        .card h2 { font-size: 15px; margin-bottom: 12px; color: #93c5fd; }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .card h2 { font-size: 15px; color: #93c5fd; }
         label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
-        input {
+        input, select {
             width: 100%;
-            padding: 10px 12px;
+            padding: 9px 12px;
             border-radius: 8px;
             border: 1px solid var(--border);
-            background: #0b1120;
+            background: var(--card-alt);
             color: var(--text);
             font-size: 14px;
         }
         .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         button {
-            padding: 10px 14px;
+            padding: 9px 14px;
             border: none;
             border-radius: 8px;
             font-weight: 700;
@@ -79,7 +133,8 @@
             transition: opacity 0.2s;
         }
         button:hover { opacity: 0.9; }
-        .btn-primary { background: var(--green); color: #052e16; flex: 1; }
+        .btn-sm { padding: 5px 10px; font-size: 12px; }
+        .btn-primary { background: var(--green); color: #052e16; }
         .btn-blue { background: var(--blue); color: white; }
         .btn-amber { background: var(--amber); color: #1c1917; }
         .btn-red { background: var(--red); color: white; }
@@ -89,117 +144,363 @@
             border: 1px solid var(--border);
             border-radius: 8px;
             padding: 12px;
-            height: 250px;
+            height: 260px;
             overflow-y: auto;
             font-family: Consolas, monospace;
             font-size: 12px;
         }
         .log-item { padding: 6px 0; border-bottom: 1px dashed #1e293b; }
-        .status-badge {
+        .badge {
             display: inline-block;
-            padding: 2px 8px;
+            padding: 3px 8px;
             border-radius: 6px;
             font-size: 11px;
             font-weight: 700;
-            background: rgba(59, 130, 246, 0.2);
-            color: #93c5fd;
         }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-        th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
-        th { color: var(--muted); }
+        .badge-Requested { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+        .badge-Matched { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+        .badge-InProgress { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+        .badge-Completed { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .badge-Cancelled { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+        .badge-available { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .badge-busy { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+        th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+        th { color: var(--muted); font-size: 12px; }
+        tr.clickable:hover { background: rgba(255, 255, 255, 0.03); cursor: pointer; }
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 380px;
+        }
+        .toast {
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            border: 1px solid var(--border);
+            background: var(--card);
+        }
+        .toast.success { border-color: rgba(16, 185, 129, 0.6); color: #6ee7b7; }
+        .toast.error { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
+        .toast.info { border-color: rgba(59, 130, 246, 0.6); color: #93c5fd; }
+        .detail-kv { display: grid; grid-template-columns: 160px 1fr; gap: 8px; font-size: 13px; }
+        .detail-kv .k { color: var(--muted); }
+        @media (max-width: 640px) {
+            body { padding: 12px; }
+            .detail-kv { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body>
 <div class="container">
     <header>
         <div>
-            <h1>Passenger Client - Đặt chuyến & Theo dõi Realtime (SignalR)</h1>
-            <small style="color: var(--muted);">Trip API: http://localhost:5001 | Notification Hub: http://localhost:5002/hubs/trips</small>
+            <h1>Hệ thống Đặt chuyến xe &amp; Phân phối tài xế</h1>
+            <div class="sub">Trip API: <span id="apiOrigin">http://localhost:5001</span> | SignalR Hub: http://localhost:5002/hubs/trips</div>
         </div>
-        <div id="signalrStatus" class="pill disconnected">SignalR: Chưa kết nối</div>
+        <div class="header-right">
+            <div id="signalrStatus" class="pill disconnected">SignalR: Chưa kết nối</div>
+            <button class="btn-ghost btn-sm" onclick="reconnectSignalR()">Kết nối lại SignalR</button>
+        </div>
     </header>
 
-    <div class="grid">
-        <div class="card">
-            <h2>1. Đặt chuyến xe mới (POST /trips)</h2>
-            <label>Mã hành khách (passengerId)</label>
-            <input id="passengerId" value="user-01" />
+    <nav class="tabs" id="navTabs">
+        <button class="tab-btn active" data-screen="overview" onclick="switchScreen('overview')">Tổng quan</button>
+        <button class="tab-btn" data-screen="book" onclick="switchScreen('book')">Đặt chuyến xe</button>
+        <button class="tab-btn" data-screen="trips" onclick="switchScreen('trips')">Danh sách chuyến xe</button>
+        <button class="tab-btn" data-screen="trip-detail" onclick="switchScreen('trip-detail')">Chi tiết chuyến xe</button>
+        <button class="tab-btn" data-screen="passengers" onclick="switchScreen('passengers')">Quản lý hành khách</button>
+        <button class="tab-btn" data-screen="drivers" onclick="switchScreen('drivers')">Quản lý tài xế</button>
+        <button class="tab-btn" data-screen="history" onclick="switchScreen('history')">Lịch sử chuyến xe</button>
+    </nav>
 
-            <label>Điểm đón (pickupLocation)</label>
-            <input id="pickupLocation" value="Đại học Bách Khoa Hà Nội" />
-
-            <label>Điểm đến (dropoffLocation)</label>
-            <input id="dropoffLocation" value="Hồ Hoàn Kiếm, Hà Nội" />
-
-            <div class="btn-row">
-                <button class="btn-primary" onclick="createTrip()">Đặt chuyến xe</button>
-                <button class="btn-ghost" onclick="reconnectSignalR()">Kết nối lại SignalR</button>
+    <!-- 1. TỔNG QUAN -->
+    <section id="screen-overview" class="screen active">
+        <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-label">Tổng chuyến xe</div><div class="kpi-value" id="kpiTotalTrips">0</div></div>
+            <div class="kpi"><div class="kpi-label">Chuyến đang hoạt động</div><div class="kpi-value" id="kpiActiveTrips" style="color:#93c5fd">0</div></div>
+            <div class="kpi"><div class="kpi-label">Tài xế đang rảnh</div><div class="kpi-value" id="kpiAvailDrivers" style="color:#34d399">0</div></div>
+            <div class="kpi"><div class="kpi-label">Tài xế đang chạy chuyến</div><div class="kpi-value" id="kpiBusyDrivers" style="color:#fcd34d">0</div></div>
+        </div>
+        <div class="grid">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Chuyến xe gần đây</h2>
+                    <button class="btn-ghost btn-sm" onclick="refreshAllData()">Làm mới</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Mã</th><th>Hành khách</th><th>Tài xế</th><th>Tuyến đường</th><th>Trạng thái</th></tr></thead>
+                        <tbody id="overviewTripsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h2>Nhật ký Realtime SignalR (/hubs/trips)</h2>
+                    <button class="btn-ghost btn-sm" onclick="clearLog()">Xóa log</button>
+                </div>
+                <div id="notificationLog" class="log"></div>
             </div>
         </div>
+    </section>
 
-        <div class="card">
-            <h2>2. Chuyến xe hiện tại & Điều khiển trạng thái (PATCH)</h2>
-            <div id="currentTripBox" style="font-size: 13px; color: var(--muted);">
-                Chưa có chuyến xe nào được chọn. Hãy tạo chuyến mới hoặc chọn từ lịch sử.
+    <!-- 2. ĐẶT CHUYẾN XE -->
+    <section id="screen-book" class="screen">
+        <div class="grid">
+            <div class="card">
+                <h2>Tạo yêu cầu chuyến xe (POST /trips)</h2>
+                <label>Chọn hành khách</label>
+                <select id="bookPassengerSelect" onchange="syncPassengerInput()"></select>
+                <label>Hoặc nhập Mã hành khách (passengerId)</label>
+                <input id="passengerId" value="user-01" />
+                <label>Điểm đón (pickupLocation)</label>
+                <input id="pickupLocation" value="Đại học Bách Khoa Hà Nội" />
+                <label>Điểm đến (dropoffLocation)</label>
+                <input id="dropoffLocation" value="Hồ Hoàn Kiếm, Hà Nội" />
+                <div class="btn-row">
+                    <button class="btn-primary" onclick="createTrip()">Đặt chuyến xe</button>
+                </div>
             </div>
-            <div class="btn-row">
-                <button class="btn-blue" onclick="updateStatus('InProgress')">Bắt đầu (InProgress)</button>
-                <button class="btn-primary" onclick="updateStatus('Completed')">Hoàn thành (Completed)</button>
-                <button class="btn-red" onclick="updateStatus('Cancelled')">Hủy (Cancelled)</button>
+            <div class="card">
+                <h2>Theo dõi chuyến vừa đặt (Realtime)</h2>
+                <div id="currentTripBox" style="font-size: 13px; color: var(--muted);">
+                    Chưa có chuyến xe nào được chọn. Hãy đặt chuyến mới hoặc chọn từ danh sách.
+                </div>
+                <div class="btn-row">
+                    <button class="btn-blue" onclick="updateCurrentTripStatus('InProgress')">Bắt đầu (InProgress)</button>
+                    <button class="btn-primary" onclick="updateCurrentTripStatus('Completed')">Hoàn thành (Completed)</button>
+                    <button class="btn-red" onclick="updateCurrentTripStatus('Cancelled')">Hủy (Cancelled)</button>
+                    <button class="btn-ghost" onclick="openSelectedTripDetail()">Xem chi tiết</button>
+                </div>
             </div>
         </div>
+    </section>
 
+    <!-- 3. DANH SÁCH CHUYẾN XE -->
+    <section id="screen-trips" class="screen">
         <div class="card">
-            <h2>3. Thông báo Realtime từ SignalR (/hubs/trips)</h2>
-            <div id="notificationLog" class="log"></div>
-        </div>
-    </div>
-
-    <div class="grid" style="margin-top: 18px;">
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h2>4. Tài xế khả dụng (GET /drivers/available)</h2>
-                <button class="btn-ghost" onclick="loadDrivers()">Làm mới</button>
+            <div class="card-header">
+                <h2>Danh sách chuyến xe (GET /trips)</h2>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <select id="tripStatusFilter" style="width:auto;" onchange="loadAllTrips()">
+                        <option value="">Tất cả trạng thái</option>
+                        <option value="Requested">Requested</option>
+                        <option value="Matched">Matched</option>
+                        <option value="InProgress">InProgress</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                    <button class="btn-ghost btn-sm" onclick="loadAllTrips()">Tải lại</button>
+                </div>
             </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Tài xế</th>
-                        <th>Biển số</th>
-                        <th>Loại xe</th>
-                    </tr>
-                </thead>
-                <tbody id="driversBody"></tbody>
-            </table>
-        </div>
-
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h2>5. Lịch sử chuyến của hành khách (GET /users/{id}/trips)</h2>
-                <button class="btn-ghost" onclick="loadHistory()">Tải lịch sử</button>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Mã chuyến</th><th>Hành khách</th><th>Tài xế</th><th>Điểm đón → Điểm đến</th><th>Trạng thái</th><th>Thời gian tạo</th><th>Thao tác</th></tr>
+                    </thead>
+                    <tbody id="allTripsBody"></tbody>
+                </table>
             </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Mã chuyến</th>
-                        <th>Tài xế</th>
-                        <th>Tuyến đường</th>
-                        <th>Trạng thái</th>
-                    </tr>
-                </thead>
-                <tbody id="historyBody"></tbody>
-            </table>
         </div>
-    </div>
+    </section>
+
+    <!-- 4. CHI TIẾT CHUYẾN XE -->
+    <section id="screen-trip-detail" class="screen">
+        <div class="grid">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Chi tiết chuyến xe (GET /trips/{id})</h2>
+                    <button class="btn-ghost btn-sm" onclick="refreshTripDetail()">Làm mới</button>
+                </div>
+                <div id="tripDetailContent" style="color: var(--muted); font-size: 13px;">
+                    Chọn một chuyến xe từ danh sách hoặc lịch sử để xem chi tiết.
+                </div>
+                <div class="btn-row" id="tripDetailActions" style="display:none;">
+                    <button class="btn-blue" onclick="updateDetailTripStatus('InProgress')">Bắt đầu (InProgress)</button>
+                    <button class="btn-primary" onclick="updateDetailTripStatus('Completed')">Hoàn thành (Completed)</button>
+                    <button class="btn-red" onclick="updateDetailTripStatus('Cancelled')">Hủy (Cancelled)</button>
+                </div>
+            </div>
+            <div class="card">
+                <h2>Lịch sử sự kiện trạng thái (TripEvents)</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Trạng thái cũ</th><th>Trạng thái mới</th><th>Thời gian</th></tr></thead>
+                        <tbody id="tripEventsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. QUẢN LÝ HÀNH KHÁCH -->
+    <section id="screen-passengers" class="screen">
+        <div class="grid">
+            <div class="card">
+                <h2 id="userFormTitle">Thêm / Cập nhật hành khách</h2>
+                <input type="hidden" id="editUserId" />
+                <label>Mã hành khách (để trống để tự sinh)</label>
+                <input id="userIdInput" placeholder="VD: user-04" />
+                <label>Họ và tên</label>
+                <input id="userFullNameInput" placeholder="Nguyễn Văn A" />
+                <label>Số điện thoại</label>
+                <input id="userPhoneInput" placeholder="0901234567" />
+                <label>Email</label>
+                <input id="userEmailInput" placeholder="email@example.com" />
+                <div class="btn-row">
+                    <button class="btn-primary" onclick="saveUser()">Lưu hành khách</button>
+                    <button class="btn-ghost" onclick="resetUserForm()">Hủy sửa</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h2>Danh sách hành khách (GET /users)</h2>
+                    <button class="btn-ghost btn-sm" onclick="loadUsers()">Làm mới</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>ID</th><th>Họ tên</th><th>SĐT</th><th>Email</th><th>Số chuyến</th><th>Thao tác</th></tr></thead>
+                        <tbody id="usersBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="card" id="passengerHistoryCard" style="display:none;">
+            <div class="card-header">
+                <h2 id="passengerDetailTitle">Chi tiết &amp; Lịch sử chuyến của hành khách</h2>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Mã chuyến</th><th>Tài xế</th><th>Điểm đón → Điểm đến</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+                    <tbody id="passengerTripsBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. QUẢN LÝ TÀI XẾ -->
+    <section id="screen-drivers" class="screen">
+        <div class="grid">
+            <div class="card">
+                <h2 id="driverFormTitle">Thêm / Cập nhật tài xế</h2>
+                <input type="hidden" id="editDriverId" />
+                <label>Mã tài xế (để trống để tự sinh)</label>
+                <input id="driverIdInput" placeholder="VD: DR-006" />
+                <label>Họ và tên</label>
+                <input id="driverFullNameInput" placeholder="Trần Văn B" />
+                <label>Số điện thoại</label>
+                <input id="driverPhoneInput" placeholder="0909111222" />
+                <label>Biển số xe</label>
+                <input id="driverPlateInput" placeholder="29A-999.99" />
+                <label>Loại xe</label>
+                <input id="driverTypeInput" placeholder="4 chỗ / 7 chỗ / Xe máy" />
+                <div class="btn-row">
+                    <button class="btn-primary" onclick="saveDriver()">Lưu tài xế</button>
+                    <button class="btn-ghost" onclick="resetDriverForm()">Hủy sửa</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h2>Tài xế đang rảnh (GET /drivers/available)</h2>
+                    <button class="btn-ghost btn-sm" onclick="loadDrivers()">Làm mới</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>ID</th><th>Tài xế</th><th>SĐT</th><th>Biển số</th><th>Loại xe</th></tr></thead>
+                        <tbody id="availDriversBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h2>Toàn bộ tài xế &amp; Chuyến đang thực hiện (GET /drivers)</h2>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>ID</th><th>Họ tên</th><th>SĐT</th><th>Xe</th><th>Trạng thái</th><th>Chuyến đang chạy</th><th>Thao tác</th></tr></thead>
+                    <tbody id="allDriversBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. LỊCH SỬ CHUYẾN XE -->
+    <section id="screen-history" class="screen">
+        <div class="card">
+            <div class="card-header">
+                <h2>Lịch sử chuyến xe theo hành khách (GET /users/{userId}/trips)</h2>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input id="historyPassengerId" value="user-01" style="width:160px;" />
+                    <button class="btn-primary btn-sm" onclick="loadHistory()">Tra cứu</button>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Mã chuyến</th><th>Tài xế</th><th>Điểm đón → Điểm đến</th><th>Trạng thái</th><th>Thời gian tạo</th><th>Chi tiết</th></tr></thead>
+                    <tbody id="historyBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </div>
+
+<div class="toast-container" id="toastContainer"></div>
 
 <script>
     const TRIP_API_BASE = window.location.origin.startsWith('http') ? window.location.origin : 'http://localhost:5001';
     const NOTIFICATION_HUB_URL = 'http://localhost:5002/hubs/trips';
+    document.getElementById('apiOrigin').textContent = TRIP_API_BASE;
 
     let currentTripId = null;
+    let detailTripId = null;
     let hubConnection = null;
+    const tripCache = new Map();
+    const userCache = new Map();
+    const driverCache = new Map();
+
+    function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        el.className = `toast ${type}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 4500);
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function fmtTime(iso) {
+        if (!iso) return '-';
+        return new Date(iso).toLocaleString('vi-VN');
+    }
+
+    function statusBadge(status) {
+        const s = escapeHtml(status);
+        return `<span class="badge badge-${s}">${s}</span>`;
+    }
+
+    function switchScreen(name) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(`screen-${name}`).classList.add('active');
+        document.querySelector(`.tab-btn[data-screen="${name}"]`)?.classList.add('active');
+    }
 
     function appendLog(message, highlight = false) {
         const box = document.getElementById('notificationLog');
@@ -208,8 +509,23 @@
         box.innerHTML = `<div class="log-item" style="color:${color}">[${time}] ${message}</div>` + box.innerHTML;
     }
 
+    function clearLog() {
+        document.getElementById('notificationLog').innerHTML = '';
+    }
+
+    async function apiFetch(path, options = {}) {
+        const res = await fetch(`${TRIP_API_BASE}${path}`, options);
+        let data = null;
+        try { data = await res.json(); } catch {}
+        if (!res.ok) {
+            const msg = data?.message || data?.title || `HTTP ${res.status}`;
+            throw new Error(msg);
+        }
+        return data;
+    }
+
     async function reconnectSignalR() {
-        const passengerId = document.getElementById('passengerId').value.trim();
+        const passengerId = document.getElementById('passengerId').value.trim() || 'user-01';
         const badge = document.getElementById('signalrStatus');
 
         if (hubConnection) {
@@ -222,24 +538,26 @@
             .build();
 
         hubConnection.on('TripStatusChanged', async (evt) => {
+            const tag = evt.noDriverAvailable ? '[Cảnh báo]' : '[SignalR]';
             appendLog(
-                `[SignalR] Chuyến <b>${evt.tripId}</b>: ${evt.oldStatus} -> <span class="status-badge">${evt.newStatus}</span>` +
-                (evt.driverName ? ` | Tài xế: <b>${evt.driverName}</b> (${evt.driverId})` : '') +
-                `<br/><small>${evt.message}</small>`,
-                true
+                `${tag} Chuyến <b>${escapeHtml(evt.tripId)}</b>: ${escapeHtml(evt.oldStatus)} → ${statusBadge(evt.newStatus)}` +
+                (evt.driverName ? ` | Tài xế: <b>${escapeHtml(evt.driverName)}</b> (${escapeHtml(evt.driverId)})` : '') +
+                `<br/><small>${escapeHtml(evt.message)}</small>`,
+                !evt.noDriverAvailable
             );
+            showToast(evt.message, evt.noDriverAvailable ? 'error' : 'info');
 
-            if (evt.tripId === currentTripId) {
-                await refreshCurrentTrip();
-            }
-            await loadDrivers();
-            await loadHistory();
+            if (evt.tripId === currentTripId) await refreshCurrentTrip();
+            if (evt.tripId === detailTripId) await refreshTripDetail();
+            await refreshAllData();
         });
 
         hubConnection.onreconnected(async () => {
             badge.textContent = `SignalR: Đã kết nối (${passengerId})`;
             badge.className = 'pill connected';
             await hubConnection.invoke('JoinPassengerGroup', passengerId);
+            await hubConnection.invoke('JoinDashboardGroup');
+            showToast('Đã kết nối lại SignalR thành công.', 'success');
         });
 
         hubConnection.onclose(() => {
@@ -250,13 +568,22 @@
         try {
             await hubConnection.start();
             await hubConnection.invoke('JoinPassengerGroup', passengerId);
+            await hubConnection.invoke('JoinDashboardGroup');
             badge.textContent = `SignalR: Đã kết nối (${passengerId})`;
             badge.className = 'pill connected';
-            appendLog(`Đã kết nối SignalR và tham gia nhóm hành khách "${passengerId}".`);
+            appendLog(`Đã kết nối SignalR (nhóm "${escapeHtml(passengerId)}" & dashboard).`);
         } catch (err) {
             badge.textContent = 'SignalR: Lỗi kết nối';
             badge.className = 'pill disconnected';
-            appendLog(`Không thể kết nối Notification Service (${NOTIFICATION_HUB_URL}): ${err.message}`);
+            appendLog(`Lỗi kết nối SignalR: ${escapeHtml(err.message)}`);
+        }
+    }
+
+    function syncPassengerInput() {
+        const val = document.getElementById('bookPassengerSelect').value;
+        if (val) {
+            document.getElementById('passengerId').value = val;
+            document.getElementById('historyPassengerId').value = val;
         }
     }
 
@@ -265,108 +592,411 @@
         const pickupLocation = document.getElementById('pickupLocation').value.trim();
         const dropoffLocation = document.getElementById('dropoffLocation').value.trim();
 
-        const res = await fetch(`${TRIP_API_BASE}/trips`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ passengerId, pickupLocation, dropoffLocation })
-        });
-
-        const data = await res.json();
-        if (!res.ok) {
-            appendLog(`Lỗi tạo chuyến: ${JSON.stringify(data)}`);
+        if (!passengerId || !pickupLocation || !dropoffLocation) {
+            showToast('Vui lòng nhập đầy đủ mã hành khách, điểm đón và điểm đến.', 'error');
             return;
         }
 
-        currentTripId = data.id;
-        renderCurrentTrip(data);
-        appendLog(`Đã tạo chuyến ${data.id} (Status: ${data.status}). Đang chờ MatchingWorker ghép tài xế...`);
+        try {
+            const data = await apiFetch('/trips', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ passengerId, pickupLocation, dropoffLocation })
+            });
+            currentTripId = data.id;
+            detailTripId = data.id;
+            renderCurrentTrip(data);
+            showToast(`Đã tạo chuyến xe ${data.id.slice(0, 8)}...`, 'success');
 
-        if (hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
-            await hubConnection.invoke('JoinTripGroup', currentTripId);
+            if (hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
+                await hubConnection.invoke('JoinPassengerGroup', passengerId);
+                await hubConnection.invoke('JoinTripGroup', currentTripId);
+            }
+            await refreshAllData();
+        } catch (err) {
+            showToast(`Lỗi tạo chuyến: ${err.message}`, 'error');
         }
-
-        await loadHistory();
     }
 
     async function refreshCurrentTrip() {
         if (!currentTripId) return;
-        const res = await fetch(`${TRIP_API_BASE}/trips/${currentTripId}`);
-        if (res.ok) {
-            const data = await res.json();
+        try {
+            const data = await apiFetch(`/trips/${currentTripId}`);
             renderCurrentTrip(data);
-        }
+        } catch {}
     }
 
     function renderCurrentTrip(t) {
         document.getElementById('currentTripBox').innerHTML = `
-            <div><b>Trip ID:</b> ${t.id}</div>
-            <div><b>Hành khách:</b> ${t.passengerId}</div>
-            <div><b>Điểm đón:</b> ${t.pickupLocation}</div>
-            <div><b>Điểm đến:</b> ${t.dropoffLocation}</div>
-            <div><b>Tài xế:</b> ${t.driverId ? `${t.driverName} (${t.driverId} - ${t.vehiclePlate})` : '<i>Đang tìm tài xế...</i>'}</div>
-            <div><b>Trạng thái:</b> <span class="status-badge">${t.status}</span></div>
+            <div class="detail-kv">
+                <div class="k">Trip ID:</div><div>${escapeHtml(t.id)}</div>
+                <div class="k">Hành khách:</div><div>${escapeHtml(t.passengerName || t.passengerId)} (${escapeHtml(t.passengerId)})</div>
+                <div class="k">Điểm đón:</div><div>${escapeHtml(t.pickupLocation)}</div>
+                <div class="k">Điểm đến:</div><div>${escapeHtml(t.dropoffLocation)}</div>
+                <div class="k">Tài xế:</div><div>${t.driverId ? `${escapeHtml(t.driverName)} (${escapeHtml(t.driverId)} - ${escapeHtml(t.vehiclePlate)})` : '<i>Đang tìm tài xế...</i>'}</div>
+                <div class="k">Trạng thái:</div><div>${statusBadge(t.status)}</div>
+            </div>
         `;
     }
 
-    async function updateStatus(status) {
-        if (!currentTripId) {
-            alert('Hãy tạo hoặc chọn một chuyến xe trước.');
-            return;
+    async function updateTripStatusById(id, status) {
+        try {
+            const data = await apiFetch(`/trips/${id}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status })
+            });
+            showToast(`Cập nhật trạng thái thành ${data.status}.`, 'success');
+            if (id === currentTripId) renderCurrentTrip(data);
+            if (id === detailTripId) renderTripDetail(data);
+            await refreshAllData();
+        } catch (err) {
+            showToast(`Không thể cập nhật: ${err.message}`, 'error');
+        }
+    }
+
+    function updateCurrentTripStatus(status) {
+        if (!currentTripId) return showToast('Chưa có chuyến xe nào được chọn.', 'error');
+        updateTripStatusById(currentTripId, status);
+    }
+
+    function updateDetailTripStatus(status) {
+        if (!detailTripId) return showToast('Chưa chọn chuyến xe.', 'error');
+        updateTripStatusById(detailTripId, status);
+    }
+
+    function openSelectedTripDetail() {
+        if (!currentTripId) return showToast('Chưa có chuyến xe nào được chọn.', 'error');
+        openTripDetail(currentTripId);
+    }
+
+    async function openTripDetail(id) {
+        detailTripId = id;
+        switchScreen('trip-detail');
+        await refreshTripDetail();
+    }
+
+    async function refreshTripDetail() {
+        if (!detailTripId) return;
+        try {
+            const t = await apiFetch(`/trips/${detailTripId}`);
+            renderTripDetail(t);
+        } catch (err) {
+            showToast(`Lỗi tải chi tiết chuyến: ${err.message}`, 'error');
+        }
+    }
+
+    function renderTripDetail(t) {
+        document.getElementById('tripDetailActions').style.display = 'flex';
+        document.getElementById('tripDetailContent').innerHTML = `
+            <div class="detail-kv">
+                <div class="k">Mã chuyến:</div><div>${escapeHtml(t.id)}</div>
+                <div class="k">Hành khách:</div><div>${escapeHtml(t.passengerName || t.passengerId)} (${escapeHtml(t.passengerId)}) ${t.passengerPhone ? `- ${escapeHtml(t.passengerPhone)}` : ''}</div>
+                <div class="k">Tài xế:</div><div>${t.driverId ? `${escapeHtml(t.driverName)} (${escapeHtml(t.driverId)}) - ${escapeHtml(t.vehiclePlate)} ${t.driverPhone ? `- ${escapeHtml(t.driverPhone)}` : ''}` : '<i>Chưa phân công</i>'}</div>
+                <div class="k">Điểm đón:</div><div>${escapeHtml(t.pickupLocation)}</div>
+                <div class="k">Điểm đến:</div><div>${escapeHtml(t.dropoffLocation)}</div>
+                <div class="k">Trạng thái:</div><div>${statusBadge(t.status)}</div>
+                <div class="k">Tạo lúc:</div><div>${fmtTime(t.createdAt)}</div>
+                <div class="k">Cập nhật lúc:</div><div>${fmtTime(t.updatedAt)}</div>
+            </div>
+        `;
+        const events = t.events || [];
+        document.getElementById('tripEventsBody').innerHTML = events.map(e => `
+            <tr>
+                <td>${escapeHtml(e.oldStatus)}</td>
+                <td>${statusBadge(e.newStatus)}</td>
+                <td>${fmtTime(e.createdAt)}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="3" style="color:var(--muted)">Chưa có sự kiện</td></tr>';
+    }
+
+    async function loadAllTrips() {
+        const status = document.getElementById('tripStatusFilter').value;
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+        try {
+            const trips = await apiFetch(`/trips${qs}`);
+            tripCache.clear();
+            trips.forEach(t => tripCache.set(t.id, t));
+
+            document.getElementById('allTripsBody').innerHTML = trips.map(t => `
+                <tr class="clickable" onclick="openTripDetail('${escapeHtml(t.id)}')">
+                    <td>${escapeHtml(t.id.slice(0, 8))}...</td>
+                    <td>${escapeHtml(t.passengerName || t.passengerId)}</td>
+                    <td>${t.driverName ? `${escapeHtml(t.driverName)} (${escapeHtml(t.driverId)})` : '-'}</td>
+                    <td>${escapeHtml(t.pickupLocation)} → ${escapeHtml(t.dropoffLocation)}</td>
+                    <td>${statusBadge(t.status)}</td>
+                    <td>${fmtTime(t.createdAt)}</td>
+                    <td><button class="btn-ghost btn-sm" onclick="event.stopPropagation(); openTripDetail('${escapeHtml(t.id)}')">Chi tiết</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="7" style="color:var(--muted)">Chưa có chuyến xe</td></tr>';
+
+            // Update overview KPIs & recent table when unfiltered
+            if (!status) {
+                document.getElementById('kpiTotalTrips').textContent = trips.length;
+                document.getElementById('kpiActiveTrips').textContent = trips.filter(t => ['Requested', 'Matched', 'InProgress'].includes(t.status)).length;
+                document.getElementById('overviewTripsBody').innerHTML = trips.slice(0, 6).map(t => `
+                    <tr class="clickable" onclick="openTripDetail('${escapeHtml(t.id)}')">
+                        <td>${escapeHtml(t.id.slice(0, 8))}...</td>
+                        <td>${escapeHtml(t.passengerId)}</td>
+                        <td>${escapeHtml(t.driverId || '-')}</td>
+                        <td>${escapeHtml(t.pickupLocation)} → ${escapeHtml(t.dropoffLocation)}</td>
+                        <td>${statusBadge(t.status)}</td>
+                    </tr>
+                `).join('') || '<tr><td colspan="5" style="color:var(--muted)">Chưa có chuyến xe</td></tr>';
+            }
+        } catch (err) {
+            showToast(`Lỗi tải danh sách chuyến: ${err.message}`, 'error');
+        }
+    }
+
+    async function loadUsers() {
+        try {
+            const users = await apiFetch('/users');
+            userCache.clear();
+            users.forEach(u => userCache.set(u.id, u));
+
+            const select = document.getElementById('bookPassengerSelect');
+            const currentVal = document.getElementById('passengerId').value;
+            select.innerHTML = users.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.fullName)} (${escapeHtml(u.id)})</option>`).join('');
+            if (userCache.has(currentVal)) select.value = currentVal;
+
+            document.getElementById('usersBody').innerHTML = users.map(u => `
+                <tr>
+                    <td>${escapeHtml(u.id)}</td>
+                    <td>${escapeHtml(u.fullName)}</td>
+                    <td>${escapeHtml(u.phone || '-')}</td>
+                    <td>${escapeHtml(u.email || '-')}</td>
+                    <td>${u.totalTrips}</td>
+                    <td>
+                        <button class="btn-ghost btn-sm" onclick="editUser('${escapeHtml(u.id)}')">Sửa</button>
+                        <button class="btn-blue btn-sm" onclick="viewPassengerHistory('${escapeHtml(u.id)}')">Lịch sử</button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" style="color:var(--muted)">Chưa có hành khách</td></tr>';
+        } catch (err) {
+            showToast(`Lỗi tải hành khách: ${err.message}`, 'error');
+        }
+    }
+
+    function editUser(id) {
+        const u = userCache.get(id);
+        if (!u) return;
+        document.getElementById('editUserId').value = u.id;
+        document.getElementById('userIdInput').value = u.id;
+        document.getElementById('userIdInput').disabled = true;
+        document.getElementById('userFullNameInput').value = u.fullName;
+        document.getElementById('userPhoneInput').value = u.phone;
+        document.getElementById('userEmailInput').value = u.email;
+        document.getElementById('userFormTitle').textContent = `Cập nhật hành khách (${u.id})`;
+    }
+
+    function resetUserForm() {
+        document.getElementById('editUserId').value = '';
+        document.getElementById('userIdInput').value = '';
+        document.getElementById('userIdInput').disabled = false;
+        document.getElementById('userFullNameInput').value = '';
+        document.getElementById('userPhoneInput').value = '';
+        document.getElementById('userEmailInput').value = '';
+        document.getElementById('userFormTitle').textContent = 'Thêm / Cập nhật hành khách';
+    }
+
+    async function saveUser() {
+        const editingId = document.getElementById('editUserId').value;
+        const id = document.getElementById('userIdInput').value.trim();
+        const fullName = document.getElementById('userFullNameInput').value.trim();
+        const phone = document.getElementById('userPhoneInput').value.trim();
+        const email = document.getElementById('userEmailInput').value.trim();
+
+        if (!fullName || !phone || !email) {
+            return showToast('Vui lòng nhập đầy đủ họ tên, SĐT và email.', 'error');
         }
 
-        const res = await fetch(`${TRIP_API_BASE}/trips/${currentTripId}/status`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status })
-        });
-
-        const data = await res.json();
-        if (!res.ok) {
-            appendLog(`Không thể cập nhật trạng thái: ${data.message || JSON.stringify(data)}`);
-            return;
+        try {
+            if (editingId) {
+                await apiFetch(`/users/${encodeURIComponent(editingId)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fullName, phone, email })
+                });
+                showToast('Cập nhật hành khách thành công.', 'success');
+            } else {
+                await apiFetch('/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id || null, fullName, phone, email })
+                });
+                showToast('Thêm hành khách thành công.', 'success');
+            }
+            resetUserForm();
+            await loadUsers();
+        } catch (err) {
+            showToast(`Lỗi lưu hành khách: ${err.message}`, 'error');
         }
+    }
 
-        renderCurrentTrip(data);
-        await loadDrivers();
-        await loadHistory();
+    async function viewPassengerHistory(userId) {
+        try {
+            const trips = await apiFetch(`/users/${encodeURIComponent(userId)}/trips`);
+            const u = userCache.get(userId);
+            document.getElementById('passengerHistoryCard').style.display = 'block';
+            document.getElementById('passengerDetailTitle').textContent = `Lịch sử chuyến của ${u ? u.fullName : userId} (${userId})`;
+            document.getElementById('passengerTripsBody').innerHTML = trips.map(t => `
+                <tr class="clickable" onclick="openTripDetail('${escapeHtml(t.id)}')">
+                    <td>${escapeHtml(t.id.slice(0, 8))}...</td>
+                    <td>${t.driverName ? `${escapeHtml(t.driverName)} (${escapeHtml(t.driverId)})` : '-'}</td>
+                    <td>${escapeHtml(t.pickupLocation)} → ${escapeHtml(t.dropoffLocation)}</td>
+                    <td>${statusBadge(t.status)}</td>
+                    <td>${fmtTime(t.createdAt)}</td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" style="color:var(--muted)">Hành khách chưa có chuyến xe nào</td></tr>';
+        } catch (err) {
+            showToast(`Lỗi tải lịch sử: ${err.message}`, 'error');
+        }
     }
 
     async function loadDrivers() {
-        const res = await fetch(`${TRIP_API_BASE}/drivers/available`);
-        const drivers = await res.json();
-        document.getElementById('driversBody').innerHTML = drivers.map(d => `
-            <tr>
-                <td>${d.id}</td>
-                <td>${d.fullName}</td>
-                <td>${d.vehiclePlate}</td>
-                <td>${d.vehicleType}</td>
-            </tr>
-        `).join('') || '<tr><td colspan="4" style="color:var(--muted)">Không có tài xế rảnh</td></tr>';
+        try {
+            const [allDrivers, availDrivers] = await Promise.all([
+                apiFetch('/drivers'),
+                apiFetch('/drivers/available')
+            ]);
+
+            driverCache.clear();
+            allDrivers.forEach(d => driverCache.set(d.id, d));
+
+            document.getElementById('kpiAvailDrivers').textContent = availDrivers.length;
+            document.getElementById('kpiBusyDrivers').textContent = allDrivers.filter(d => !d.isAvailable).length;
+
+            document.getElementById('availDriversBody').innerHTML = availDrivers.map(d => `
+                <tr>
+                    <td>${escapeHtml(d.id)}</td>
+                    <td>${escapeHtml(d.fullName)}</td>
+                    <td>${escapeHtml(d.phone || '-')}</td>
+                    <td>${escapeHtml(d.vehiclePlate)}</td>
+                    <td>${escapeHtml(d.vehicleType)}</td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" style="color:var(--muted)">Không có tài xế rảnh</td></tr>';
+
+            document.getElementById('allDriversBody').innerHTML = allDrivers.map(d => `
+                <tr>
+                    <td>${escapeHtml(d.id)}</td>
+                    <td>${escapeHtml(d.fullName)}</td>
+                    <td>${escapeHtml(d.phone || '-')}</td>
+                    <td>${escapeHtml(d.vehiclePlate)} (${escapeHtml(d.vehicleType)})</td>
+                    <td>${d.isAvailable ? '<span class="badge badge-available">Đang rảnh</span>' : '<span class="badge badge-busy">Đang bận / Chạy chuyến</span>'}</td>
+                    <td>${d.activeTripId ? `<a href="#" style="color:#93c5fd" onclick="event.preventDefault(); openTripDetail('${escapeHtml(d.activeTripId)}')">${escapeHtml(d.activeTripId.slice(0, 8))}... (${escapeHtml(d.activeTripStatus)})</a>` : '-'}</td>
+                    <td>
+                        <button class="btn-ghost btn-sm" onclick="editDriver('${escapeHtml(d.id)}')">Sửa</button>
+                        <button class="btn-amber btn-sm" onclick="toggleDriverAvailability('${escapeHtml(d.id)}', ${!d.isAvailable})">${d.isAvailable ? 'Tạm nghỉ' : 'Mở rảnh'}</button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="7" style="color:var(--muted)">Chưa có tài xế</td></tr>';
+        } catch (err) {
+            showToast(`Lỗi tải tài xế: ${err.message}`, 'error');
+        }
+    }
+
+    function editDriver(id) {
+        const d = driverCache.get(id);
+        if (!d) return;
+        document.getElementById('editDriverId').value = d.id;
+        document.getElementById('driverIdInput').value = d.id;
+        document.getElementById('driverIdInput').disabled = true;
+        document.getElementById('driverFullNameInput').value = d.fullName;
+        document.getElementById('driverPhoneInput').value = d.phone;
+        document.getElementById('driverPlateInput').value = d.vehiclePlate;
+        document.getElementById('driverTypeInput').value = d.vehicleType;
+        document.getElementById('driverFormTitle').textContent = `Cập nhật tài xế (${d.id})`;
+    }
+
+    function resetDriverForm() {
+        document.getElementById('editDriverId').value = '';
+        document.getElementById('driverIdInput').value = '';
+        document.getElementById('driverIdInput').disabled = false;
+        document.getElementById('driverFullNameInput').value = '';
+        document.getElementById('driverPhoneInput').value = '';
+        document.getElementById('driverPlateInput').value = '';
+        document.getElementById('driverTypeInput').value = '';
+        document.getElementById('driverFormTitle').textContent = 'Thêm / Cập nhật tài xế';
+    }
+
+    async function saveDriver() {
+        const editingId = document.getElementById('editDriverId').value;
+        const id = document.getElementById('driverIdInput').value.trim();
+        const fullName = document.getElementById('driverFullNameInput').value.trim();
+        const phone = document.getElementById('driverPhoneInput').value.trim();
+        const vehiclePlate = document.getElementById('driverPlateInput').value.trim();
+        const vehicleType = document.getElementById('driverTypeInput').value.trim();
+
+        if (!fullName || !phone || !vehiclePlate || !vehicleType) {
+            return showToast('Vui lòng nhập đầy đủ thông tin tài xế.', 'error');
+        }
+
+        try {
+            if (editingId) {
+                const existing = driverCache.get(editingId);
+                await apiFetch(`/drivers/${encodeURIComponent(editingId)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fullName, phone, vehiclePlate, vehicleType, isAvailable: existing?.isAvailable ?? true })
+                });
+                showToast('Cập nhật tài xế thành công.', 'success');
+            } else {
+                await apiFetch('/drivers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id || null, fullName, phone, vehiclePlate, vehicleType, isAvailable: true })
+                });
+                showToast('Thêm tài xế thành công.', 'success');
+            }
+            resetDriverForm();
+            await loadDrivers();
+        } catch (err) {
+            showToast(`Lỗi lưu tài xế: ${err.message}`, 'error');
+        }
+    }
+
+    async function toggleDriverAvailability(id, nextState) {
+        try {
+            await apiFetch(`/drivers/${encodeURIComponent(id)}/availability`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isAvailable: nextState })
+            });
+            showToast(`Đã cập nhật trạng thái tài xế ${id}.`, 'success');
+            await loadDrivers();
+        } catch (err) {
+            showToast(`Không thể đổi trạng thái: ${err.message}`, 'error');
+        }
     }
 
     async function loadHistory() {
-        const passengerId = document.getElementById('passengerId').value.trim();
-        const res = await fetch(`${TRIP_API_BASE}/users/${encodeURIComponent(passengerId)}/trips`);
-        const trips = await res.json();
-        document.getElementById('historyBody').innerHTML = trips.map(t => `
-            <tr style="cursor:pointer" onclick='selectTrip(${JSON.stringify(t)})'>
-                <td>${t.id.slice(0, 8)}...</td>
-                <td>${t.driverId || '-'}</td>
-                <td>${t.pickupLocation} -> ${t.dropoffLocation}</td>
-                <td><span class="status-badge">${t.status}</span></td>
-            </tr>
-        `).join('') || '<tr><td colspan="4" style="color:var(--muted)">Chưa có chuyến xe</td></tr>';
+        const passengerId = document.getElementById('historyPassengerId').value.trim();
+        if (!passengerId) return;
+        try {
+            const trips = await apiFetch(`/users/${encodeURIComponent(passengerId)}/trips`);
+            document.getElementById('historyBody').innerHTML = trips.map(t => `
+                <tr class="clickable" onclick="openTripDetail('${escapeHtml(t.id)}')">
+                    <td>${escapeHtml(t.id.slice(0, 8))}...</td>
+                    <td>${t.driverName ? `${escapeHtml(t.driverName)} (${escapeHtml(t.driverId)})` : '-'}</td>
+                    <td>${escapeHtml(t.pickupLocation)} → ${escapeHtml(t.dropoffLocation)}</td>
+                    <td>${statusBadge(t.status)}</td>
+                    <td>${fmtTime(t.createdAt)}</td>
+                    <td><button class="btn-ghost btn-sm" onclick="event.stopPropagation(); openTripDetail('${escapeHtml(t.id)}')">Xem</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" style="color:var(--muted)">Chưa có chuyến xe</td></tr>';
+        } catch (err) {
+            showToast(`Lỗi tải lịch sử: ${err.message}`, 'error');
+        }
     }
 
-    function selectTrip(t) {
-        currentTripId = t.id;
-        renderCurrentTrip(t);
+    async function refreshAllData() {
+        await Promise.all([loadAllTrips(), loadDrivers(), loadUsers(), loadHistory()]);
     }
 
     (async function init() {
         await reconnectSignalR();
-        await loadDrivers();
-        await loadHistory();
+        await refreshAllData();
     })();
 </script>
 </body>
